@@ -51,7 +51,7 @@ final class BlueprintLibraryChromeRendererTest {
     }
 
     @Test
-    void rowSharesCardProgressAndThreeActionFrames() {
+    void compactProgressIsReplacedByActionsOnTheSelectedRow() {
         BlueprintLibraryLayout.RowGeometry geometry =
                 BlueprintLibraryLayout.rowGeometry(
                         0,
@@ -69,15 +69,12 @@ final class BlueprintLibraryChromeRendererTest {
                 canvas,
                 geometry,
                 entry(73),
-                true,
-                true,
+                false,
                 geometry.delete.getX(),
                 geometry.delete.getY());
 
-        assertEquals(18, canvas.rects.size());
-        assertEquals(
-                BlueprintLibraryStyle.ROW_SELECTED_BACKGROUND,
-                canvas.colors.get(0));
+        assertEquals(3, canvas.rects.size());
+        assertEquals(26, geometry.progress.getWidth());
         assertEquals(
                 BlueprintLibraryStyle.PROGRESS_TRACK,
                 canvas.colors.get(1));
@@ -88,9 +85,25 @@ final class BlueprintLibraryChromeRendererTest {
                 Math.floor(
                         geometry.progress.getWidth() * 73.0D / 100.0D),
                 canvas.rects.get(2).getWidth());
-        assertEquals(
-                BlueprintLibraryStyle.BUTTON_HOVER_BACKGROUND,
-                canvas.colors.get(13));
+        CapturingCanvas selected = new CapturingCanvas();
+        BlueprintLibraryChromeRenderer.renderRow(selected, geometry, entry(73), true,
+                geometry.delete.getX(), geometry.delete.getY());
+        assertEquals(16, selected.rects.size());
+        assertEquals(BlueprintLibraryStyle.ROW_SELECTED_BACKGROUND, selected.colors.get(0));
+        assertEquals(BlueprintLibraryStyle.BUTTON_HOVER_BACKGROUND, selected.colors.get(11));
+    }
+
+    @Test
+    void scrollbarRendersItsTrackAndThumbAtTheLastRow() {
+        BlueprintLibraryLayout.Geometry g = BlueprintLibraryLayout.geometry(5, 8, 320, 88);
+        BlueprintLibraryLayout.Scrollbar bar = BlueprintLibraryLayout.visibleWindow(
+                100, 999, g.listW, g.listH).scrollbar(g);
+        CapturingCanvas canvas = new CapturingCanvas();
+        BlueprintLibraryChromeRenderer.renderScrollbar(
+                canvas, bar, bar.thumb.getX(), bar.thumb.getY());
+        assertEquals(bar.track, canvas.rects.get(0));
+        assertEquals(bar.track.bottom(), canvas.rects.get(1).bottom());
+        assertEquals(BlueprintLibraryStyle.BUTTON_TEXT, canvas.colors.get(1));
     }
 
     @Test

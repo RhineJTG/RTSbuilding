@@ -30,8 +30,8 @@ class ShapeGeometryUtilTest {
         List<BlockPos> normalBuild = ShapeGeometryUtil.buildShapePositions(input, ShapeFillMode.FILL);
         List<BlockPos> rangeDestroy = ShapeGeometryUtil.buildRangeDestroyShapePositions(input, ShapeFillMode.FILL);
 
-        assertEquals(32, normalBuild.size(), "普通范围建造仍应保持原有 32 格上限");
-        assertEquals(36, rangeDestroy.size(), "范围破坏应使用服务端允许的 36 格跨度");
+        assertEquals(32, normalBuild.size(), "普通范围建造应遵守测试配置的 32 格上限");
+        assertEquals(36, rangeDestroy.size(), "范围破坏应保留本次选中的 36 格跨度");
         assertTrue(rangeDestroy.contains(new BlockPos(35, 0, 0)));
     }
 

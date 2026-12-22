@@ -99,10 +99,9 @@ public final class BlueprintLibraryChromeRenderer {
             BlueprintLibraryLayout.RowGeometry geometry,
             BlueprintLibraryUiEntry entry,
             boolean selected,
-            boolean showActions,
             double mouseX,
             double mouseY) {
-        renderRow(canvas, geometry, entry, selected, showActions,
+        renderRow(canvas, geometry, entry, selected,
                 geometry.hitBounds.contains(mouseX, mouseY) ? 1.0D : 0.0D,
                 geometry.save.contains(mouseX, mouseY) ? 1.0D : 0.0D,
                 geometry.rename.contains(mouseX, mouseY) ? 1.0D : 0.0D,
@@ -114,7 +113,6 @@ public final class BlueprintLibraryChromeRenderer {
             BlueprintLibraryLayout.RowGeometry geometry,
             BlueprintLibraryUiEntry entry,
             boolean selected,
-            boolean showActions,
             double rowHover,
             double saveHover,
             double renameHover,
@@ -131,18 +129,11 @@ public final class BlueprintLibraryChromeRenderer {
                         ready,
                         selected,
                         rowHover));
-        canvas.fill(
-                geometry.progress,
-                BlueprintLibraryStyle.PROGRESS_TRACK);
-        canvas.fill(
-                geometry.progress.getX(),
-                geometry.progress.getY(),
-                Math.floor(
-                        geometry.progress.getWidth()
-                                * entry.buildPercent / 100.0D),
-                geometry.progress.getHeight(),
-                BlueprintLibraryStyle.progress(ready));
-        if (!showActions) {
+        if (!selected) {
+            canvas.fill(geometry.progress, BlueprintLibraryStyle.PROGRESS_TRACK);
+            canvas.fill(geometry.progress.getX(), geometry.progress.getY(),
+                    Math.floor(geometry.progress.getWidth() * entry.buildPercent / 100.0D),
+                    geometry.progress.getHeight(), BlueprintLibraryStyle.progress(ready));
             return;
         }
         if (entry.valid()) {
@@ -165,6 +156,15 @@ public final class BlueprintLibraryChromeRenderer {
                 BlueprintLibraryStyle.button(
                         deleteHover,
                         false));
+    }
+
+    public static void renderScrollbar(UiCanvas2D canvas, BlueprintLibraryLayout.Scrollbar bar,
+                                       double mouseX, double mouseY) {
+        canvas.fill(bar.track, BlueprintLibraryStyle.PROGRESS_TRACK);
+        canvas.fill(bar.thumb.getX() + 1, bar.thumb.getY(), bar.thumb.getWidth() - 2,
+                bar.thumb.getHeight(), bar.maxScroll == 0 ? BlueprintLibraryStyle.BUTTON_BACKGROUND
+                        : bar.track.contains(mouseX, mouseY) ? BlueprintLibraryStyle.BUTTON_TEXT
+                        : BlueprintLibraryStyle.ROW_SIZE_TEXT);
     }
 
     public static void renderDetailsProgress(

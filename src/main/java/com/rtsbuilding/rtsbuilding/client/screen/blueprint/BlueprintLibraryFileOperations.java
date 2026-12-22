@@ -94,11 +94,12 @@ final class BlueprintLibraryFileOperations {
         if (entry == null || entry.path() == null) {
             return new UploadReadResult(new byte[0], false, "Missing blueprint file");
         }
-        try {
-            byte[] data = Files.readAllBytes(entry.path());
+        try (var input = Files.newInputStream(entry.path())) {
+            byte[] data = input.readNBytes(maxBytes + 1);
             return new UploadReadResult(data, data.length > maxBytes, "");
         } catch (IOException ex) {
-            return new UploadReadResult(new byte[0], false, ex.getMessage());
+            return new UploadReadResult(new byte[0], false,
+                    ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
         }
     }
 

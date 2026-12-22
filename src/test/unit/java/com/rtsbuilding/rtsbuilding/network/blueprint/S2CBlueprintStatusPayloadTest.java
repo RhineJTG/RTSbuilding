@@ -1,11 +1,31 @@
 package com.rtsbuilding.rtsbuilding.network.blueprint;
 
+import io.netty.buffer.Unpooled;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.junit.jupiter.api.Test;
+
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class S2CBlueprintStatusPayloadTest {
+    @Test
+    void optionalSubmissionReceiptRoundTripsIdentityAndOriginalStatus() {
+        var status = new S2CBlueprintStatusPayload(S2CBlueprintStatusPayload.ERROR,
+                "screen.rtsbuilding.blueprints.status.parse_failed", "蓝图格式错误");
+        var receipt = new S2CBlueprintSubmissionPayload(UUID.randomUUID(), status);
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        try {
+            S2CBlueprintSubmissionPayload.STREAM_CODEC.encode(buffer, receipt);
+            assertEquals(receipt, S2CBlueprintSubmissionPayload.STREAM_CODEC.decode(buffer));
+            assertEquals(0, buffer.readableBytes());
+        } finally {
+            buffer.release();
+        }
+    }
+
     @Test
     void constructorBoundsUntrustedFailureDetailWithoutSplittingSurrogatePair() {
         String prefix = "x".repeat(S2CBlueprintStatusPayload.MAX_TEXT_CHARS - 1);

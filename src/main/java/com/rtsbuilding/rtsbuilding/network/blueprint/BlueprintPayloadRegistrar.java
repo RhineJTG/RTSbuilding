@@ -17,5 +17,10 @@ public final class BlueprintPayloadRegistrar {
                 S2CBlueprintStatusPayload.TYPE,
                 S2CBlueprintStatusPayload.STREAM_CODEC,
                 ClientPayloadDispatcher::dispatchBlueprintStatus);
+
+        registrar.optional().playToClient(
+                S2CBlueprintSubmissionPayload.TYPE,
+                S2CBlueprintSubmissionPayload.STREAM_CODEC,
+                ClientPayloadDispatcher::dispatchBlueprintStatus);
     }
 }

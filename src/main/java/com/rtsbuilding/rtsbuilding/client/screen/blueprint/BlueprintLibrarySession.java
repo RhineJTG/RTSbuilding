@@ -1,6 +1,9 @@
 package com.rtsbuilding.rtsbuilding.client.screen.blueprint;
 
 import com.rtsbuilding.rtsbuilding.network.blueprint.S2CBlueprintStatusPayload;
+import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintLibraryUiState;
+import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintTextInput;
+import com.rtsbuilding.rtsbuilding.uikit.layout.BlueprintLibraryLayout;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -22,6 +25,8 @@ final class BlueprintLibrarySession {
     private String selectedFileName = "";
     private String pendingSelectionFileName = "";
     private int scrollRows;
+    private BlueprintLibraryLayout.Scrollbar draggedScrollbar;
+    private double scrollbarOffset;
     private String query = "";
     private boolean searchFocused;
 
@@ -52,6 +57,7 @@ final class BlueprintLibrarySession {
         selectedFileName = "";
         pendingSelectionFileName = "";
         scrollRows = 0;
+        releaseScrollbar();
         selectionChanged.accept(null);
         repository.reload(status);
     }
@@ -60,6 +66,8 @@ final class BlueprintLibrarySession {
      * 客户端离开世界时可由生命周期 owner 调用；不会自行改变 owner 的事件接线。
      */
     void close() {
+        searchFocused = false;
+        releaseScrollbar();
         selectedFileName = "";
         pendingSelectionFileName = "";
         selectionChanged.accept(null);
@@ -99,13 +107,31 @@ final class BlueprintLibrarySession {
         return scrollRows;
     }
 
+    void pressScrollbar(BlueprintLibraryLayout.Scrollbar scrollbar, double mouseY) {
+        searchFocused = false;
+        draggedScrollbar = scrollbar;
+        scrollbarOffset = scrollbar.grabOffset(mouseY);
+        dragScrollbar(mouseY);
+    }
+
+    boolean dragScrollbar(double mouseY) {
+        if (draggedScrollbar == null) return false;
+        scrollRows = draggedScrollbar.scrollRowsAt(mouseY, scrollbarOffset);
+        return true;
+    }
+
+    boolean releaseScrollbar() {
+        boolean dragged = draggedScrollbar != null;
+        draggedScrollbar = null;
+        return dragged;
+    }
+
     void setSearchFocused(boolean focused) {
         searchFocused = focused;
     }
 
     void applyViewState(String query, boolean focused, int scrollRows) {
-        String value = query == null ? "" : query;
-        this.query = value.substring(0, Math.min(96, value.length()));
+        this.query = BlueprintTextInput.singleLine(query, BlueprintLibraryUiState.MAX_QUERY_LENGTH);
         this.searchFocused = focused;
         this.scrollRows = Math.max(0, scrollRows);
     }

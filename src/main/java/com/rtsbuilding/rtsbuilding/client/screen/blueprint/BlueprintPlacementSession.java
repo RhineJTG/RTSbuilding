@@ -5,6 +5,8 @@ import com.rtsbuilding.rtsbuilding.client.controller.ClientRtsController;
 import com.rtsbuilding.rtsbuilding.common.blueprint.transform.BlueprintTransform;
 import com.rtsbuilding.rtsbuilding.network.blueprint.C2SBlueprintPlacePayload;
 import com.rtsbuilding.rtsbuilding.network.blueprint.S2CBlueprintStatusPayload;
+import com.rtsbuilding.rtsbuilding.network.blueprint.S2CBlueprintSubmissionPayload;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,6 +16,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.io.IOException;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 import static com.rtsbuilding.rtsbuilding.client.screen.blueprint.BlueprintMaterialInspector.hasEnoughMaterials;
@@ -27,6 +30,7 @@ import static com.rtsbuilding.rtsbuilding.client.screen.blueprint.BlueprintMater
 final class BlueprintPlacementSession {
     private final Supplier<BlueprintEntry> selectedEntry;
     private final BlueprintLibraryRepository.StatusSink status;
+    private final BlueprintBuildSubmission submission;
     private int yRotationSteps;
     private int xRotationSteps;
     private int zRotationSteps;
@@ -37,6 +41,11 @@ final class BlueprintPlacementSession {
             BlueprintLibraryRepository.StatusSink status) {
         this.selectedEntry = selectedEntry;
         this.status = status;
+        this.submission = new BlueprintBuildSubmission(status);
+    }
+
+    BlueprintBuildSubmission submission() {
+        return submission;
     }
 
     void onSelectionChanged(BlueprintEntry entry) {
@@ -111,46 +120,72 @@ final class BlueprintPlacementSession {
     }
 
     boolean place(BlockPos anchor, int yRotation, int xRotation, int zRotation) {
+        if (submission.pending()) return true;
         if (!Config.areBlueprintsEnabled()) {
-            status.set(S2CBlueprintStatusPayload.ERROR,
-                    "screen.rtsbuilding.blueprints.status.disabled", "");
+            submission.fail("screen.rtsbuilding.blueprints.status.disabled", "", Util.getMillis());
             return true;
         }
         BlueprintEntry entry = selectedEntry.get();
         if (entry == null || !entry.error().isBlank()) {
-            status.set(S2CBlueprintStatusPayload.ERROR,
-                    "screen.rtsbuilding.blueprints.status.no_selection", "");
+            submission.fail("screen.rtsbuilding.blueprints.status.no_selection", "", Util.getMillis());
             return false;
         }
-        BlueprintLibraryFileOperations.UploadReadResult upload =
-                BlueprintLibraryFileOperations.readForUpload(
-                        entry, C2SBlueprintPlacePayload.MAX_FILE_BYTES);
-        if (upload.tooLarge()) {
-            status.set(S2CBlueprintStatusPayload.ERROR,
-                    "screen.rtsbuilding.blueprints.status.too_large", "");
+        if (anchor == null) {
+            submission.fail("screen.rtsbuilding.blueprints.status.no_preview", "", Util.getMillis());
             return true;
         }
-        if (!upload.succeeded()) {
-            status.set(S2CBlueprintStatusPayload.ERROR,
-                    "screen.rtsbuilding.blueprints.status.read_failed", upload.errorDetail());
+        Minecraft minecraft = Minecraft.getInstance();
+        var connection = minecraft.getConnection();
+        var level = minecraft.level;
+        if (connection == null || level == null) {
+            submission.fail("screen.rtsbuilding.blueprints.status.send_failed", "", Util.getMillis());
             return true;
         }
-        C2SBlueprintPlacePayload payload = new C2SBlueprintPlacePayload(
-                UUID.randomUUID(), entry.fileName(), upload.data(), anchor,
-                (byte) BlueprintTransform.normalizeSteps(yRotation),
-                (byte) BlueprintTransform.normalizeSteps(xRotation),
-                (byte) BlueprintTransform.normalizeSteps(zRotation));
-        PacketDistributor.sendToServer(payload);
-        status.set(S2CBlueprintStatusPayload.INFO,
-                "screen.rtsbuilding.blueprints.status.uploading", entry.name());
-        pinnedAnchor = null;
+        UUID id = UUID.randomUUID();
+        BlockPos target = anchor.immutable();
+        submission.begin(id, entry.name(), () -> {
+            // 等待期间可能已经切换蓝图或调整了下一个预览。
+            if (selectedEntry.get() == entry && pinnedAnchor == anchor
+                    && yRotationSteps == yRotation && xRotationSteps == xRotation && zRotationSteps == zRotation) {
+                pinnedAnchor = null;
+            }
+        }, Util.getMillis());
+        CompletableFuture.supplyAsync(() -> BlueprintLibraryFileOperations.readForUpload(
+                entry, C2SBlueprintPlacePayload.MAX_FILE_BYTES), Util.ioPool())
+                .whenCompleteAsync((upload, error) -> {
+                    if (!submission.reading(id)) return;
+                    if (minecraft.level != level || minecraft.getConnection() != connection) {
+                        submission.reset();
+                        return;
+                    }
+                    if (error != null || !upload.succeeded()) {
+                        if (upload != null && upload.tooLarge()) {
+                            submission.fail("screen.rtsbuilding.blueprints.status.too_large", "", Util.getMillis());
+                        } else {
+                            submission.fail("screen.rtsbuilding.blueprints.status.read_failed",
+                                    error == null ? upload.errorDetail() : error.getMessage(), Util.getMillis());
+                        }
+                        return;
+                    }
+                    C2SBlueprintPlacePayload payload = new C2SBlueprintPlacePayload(
+                            id, entry.fileName(), upload.data(), target,
+                            (byte) BlueprintTransform.normalizeSteps(yRotation),
+                            (byte) BlueprintTransform.normalizeSteps(xRotation),
+                            (byte) BlueprintTransform.normalizeSteps(zRotation));
+                    try {
+                        submission.sent(!connection.hasChannel(S2CBlueprintSubmissionPayload.TYPE), Util.getMillis());
+                        PacketDistributor.sendToServer(payload);
+                    } catch (RuntimeException failure) {
+                        submission.fail("screen.rtsbuilding.blueprints.status.send_failed", "", Util.getMillis());
+                    }
+                }, minecraft);
         return true;
     }
 
     boolean confirmPinnedPreview() {
+        if (submission.pending()) return true;
         if (pinnedAnchor == null) {
-            status.set(S2CBlueprintStatusPayload.ERROR,
-                    "screen.rtsbuilding.blueprints.status.no_preview", "");
+            submission.fail("screen.rtsbuilding.blueprints.status.no_preview", "", Util.getMillis());
             return true;
         }
         return place(pinnedAnchor, yRotationSteps, xRotationSteps, zRotationSteps);

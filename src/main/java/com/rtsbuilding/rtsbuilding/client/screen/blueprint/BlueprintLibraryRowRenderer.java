@@ -36,13 +36,16 @@ final class BlueprintLibraryRowRenderer {
             int mouseY) {
         List<BlueprintLibraryUiEntry> filtered =
                 state.filteredEntries();
+        BlueprintLibraryLayout.VisibleWindow window = BlueprintLibraryLayout.visibleWindow(
+                filtered.size(), state.scrollRows, geometry.listW, geometry.listH);
+        BlueprintLibraryChromeRenderer.renderScrollbar(canvas, window.scrollbar(geometry), mouseX, mouseY);
         if (filtered.isEmpty()) {
             String key = state.entries.isEmpty()
                     ? "screen.rtsbuilding.blueprints.empty"
                     : "screen.rtsbuilding.blueprints.no_results";
             graphics.drawString(
                     font,
-                    trim(font, text(key), geometry.listW - 12),
+                    trim(font, text(key), geometry.listW - 22),
                     geometry.x + BlueprintLibraryLayout.FRAME_TEXT_X,
                     geometry.listY
                             + BlueprintLibraryLayout.EMPTY_TEXT_Y,
@@ -51,12 +54,6 @@ final class BlueprintLibraryRowRenderer {
             return;
         }
 
-        BlueprintLibraryLayout.VisibleWindow window =
-                BlueprintLibraryLayout.visibleWindow(
-                        filtered.size(),
-                        state.scrollRows,
-                        geometry.listW,
-                        geometry.listH);
         for (int row = 0; row < window.visibleRows; row++) {
             for (int column = 0;
                  column < window.columns;
@@ -77,31 +74,26 @@ final class BlueprintLibraryRowRenderer {
                                 actionWidths);
                 boolean selected = entry.fileName.equals(
                         state.selectedFileName);
-                boolean showActions = selected
-                        || rowGeometry.hitBounds.contains(
-                                mouseX,
-                                mouseY);
                 String slotId = "row." + row + "." + column;
                 BlueprintLibraryChromeRenderer.renderRow(
                         canvas,
                         rowGeometry,
                         entry,
                         selected,
-                        showActions,
                         BlueprintLibraryPanelRenderer.hover(
                                 slotId, rowGeometry.hitBounds.contains(mouseX, mouseY), selected),
-                        BlueprintLibraryPanelRenderer.hover(
-                                slotId + ".save", rowGeometry.save.contains(mouseX, mouseY), false),
-                        BlueprintLibraryPanelRenderer.hover(
-                                slotId + ".rename", rowGeometry.rename.contains(mouseX, mouseY), false),
-                        BlueprintLibraryPanelRenderer.hover(
-                                slotId + ".delete", rowGeometry.delete.contains(mouseX, mouseY), false));
+                        selected ? BlueprintLibraryPanelRenderer.hover(
+                                slotId + ".save", rowGeometry.save.contains(mouseX, mouseY), false) : 0,
+                        selected ? BlueprintLibraryPanelRenderer.hover(
+                                slotId + ".rename", rowGeometry.rename.contains(mouseX, mouseY), false) : 0,
+                        selected ? BlueprintLibraryPanelRenderer.hover(
+                                slotId + ".delete", rowGeometry.delete.contains(mouseX, mouseY), false) : 0);
                 drawText(
                         graphics,
                         font,
                         rowGeometry,
                         entry,
-                        showActions);
+                        selected);
             }
         }
     }
@@ -114,19 +106,13 @@ final class BlueprintLibraryRowRenderer {
             boolean showActions) {
         int cellX = (int) geometry.hitBounds.getX();
         int rowY = (int) geometry.hitBounds.getY();
-        int actualWidth = (int) geometry.hitBounds.getWidth();
-        int rightTextX = showActions
-                ? (int) geometry.save.getX() - 4
-                : cellX + actualWidth
-                        - BlueprintLibraryLayout.ROW_PERCENT_RIGHT;
+        int sizeWidth = font.width(entry.size);
         graphics.drawString(
                 font,
                 trim(
                         font,
                         entry.name,
-                        Math.max(
-                                32,
-                                rightTextX - cellX - 8)),
+                        geometry.nameWidth(showActions, entry.valid(), sizeWidth)),
                 cellX + BlueprintLibraryLayout.ROW_NAME_X,
                 rowY + BlueprintLibraryLayout.ROW_NAME_Y,
                 entry.valid()
@@ -154,11 +140,16 @@ final class BlueprintLibraryRowRenderer {
                     geometry.delete,
                     text("screen.rtsbuilding.blueprints.delete"));
         } else {
+            if (geometry.showSize(sizeWidth)) {
+                graphics.drawString(font, entry.size, geometry.sizeX(sizeWidth),
+                        rowY + BlueprintLibraryLayout.ROW_NAME_Y,
+                        BlueprintLibraryStyle.ROW_SIZE_TEXT.toArgb(), false);
+            }
+            String percent = entry.buildPercent + "%";
             graphics.drawString(
                     font,
-                    entry.buildPercent + "%",
-                    cellX + actualWidth
-                            - BlueprintLibraryLayout.ROW_PERCENT_RIGHT,
+                    percent,
+                    (int) geometry.progress.right() - font.width(percent),
                     rowY + BlueprintLibraryLayout.ROW_NAME_Y,
                     entry.buildPercent >= 100
                             ? BlueprintLibraryStyle
@@ -167,15 +158,5 @@ final class BlueprintLibraryRowRenderer {
                                     .toArgb(),
                     false);
         }
-        graphics.drawString(
-                font,
-                trim(
-                        font,
-                        entry.size,
-                        Math.max(24, actualWidth - 70)),
-                cellX + BlueprintLibraryLayout.ROW_NAME_X,
-                rowY + BlueprintLibraryLayout.ROW_SIZE_Y,
-                BlueprintLibraryStyle.ROW_SIZE_TEXT.toArgb(),
-                false);
     }
 }

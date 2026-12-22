@@ -3,6 +3,8 @@ package com.rtsbuilding.rtsbuilding.server.task;
 import com.rtsbuilding.rtsbuilding.common.diagnostics.RtsOperationReason;
 import com.rtsbuilding.rtsbuilding.Config;
 import com.rtsbuilding.rtsbuilding.RtsbuildingMod;
+import com.rtsbuilding.rtsbuilding.network.blueprint.BlueprintNetworkHandlers;
+import com.rtsbuilding.rtsbuilding.network.blueprint.S2CBlueprintStatusPayload;
 import com.rtsbuilding.rtsbuilding.server.diagnostic.RtsServerTraceRegistry;
 import com.rtsbuilding.rtsbuilding.server.service.ServiceRegistry;
 import com.rtsbuilding.rtsbuilding.server.service.destruction.RtsDestructionBatch;
@@ -1022,13 +1024,18 @@ public final class RtsTaskEngine {
             return TaskStepResult.fail("rtsbuilding.task.error.workflow_missing");
         }
         if (!payload.ready()) {
-            int processed = payload.prepare(budget);
+            TaskStepResult preparation = payload.prepare(budget);
+            String progress = payload.preparationProgress(payload.player().serverLevel().getGameTime());
+            if (progress != null) {
+                BlueprintNetworkHandlers.send(payload.player(), S2CBlueprintStatusPayload.INFO,
+                        "screen.rtsbuilding.blueprints.status.preparing", progress);
+            }
             if (payload.ready() && payload.shouldCheckpoint(true)
                     && !durableBlueprintBridge.isDurableContext(payload.context())) {
                 com.rtsbuilding.rtsbuilding.server.pipeline.blueprint.BlueprintPersistence.saveToEntry(
                         payload.player(), payload.workflowEntryId(), payload.context());
             }
-            return TaskStepResult.nextTick(processed, 0, 0, 0);
+            return preparation;
         }
         return BlueprintTickPipe.execute(payload, budget);
     }

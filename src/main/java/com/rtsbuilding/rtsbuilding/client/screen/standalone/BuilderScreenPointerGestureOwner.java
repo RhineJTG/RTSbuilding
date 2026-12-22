@@ -117,6 +117,9 @@ final class BuilderScreenPointerGestureOwner {
             }
             screen.endFunnelMouseHold(button);
             screen.topBarPanel.mouseReleased(button);
+            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && BlueprintPanel.releaseLibraryScrollbar()) {
+                return true;
+            }
             if (button == screen.placementStateWheelConsumedMouseButton) {
                 screen.placementStateWheelConsumedMouseButton = -1;
                 return true;
@@ -180,6 +183,9 @@ final class BuilderScreenPointerGestureOwner {
                 return true;
             }
             if (screen.modeWheel.isOpen()) {
+                return true;
+            }
+            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && BlueprintPanel.dragLibraryScrollbar(mouseY)) {
                 return true;
             }
             if (screen.handleFloatingWindowDrag(mouseX, mouseY, button, dragX, dragY)) {

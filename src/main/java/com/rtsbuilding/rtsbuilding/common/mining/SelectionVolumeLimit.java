@@ -17,7 +17,8 @@ public record SelectionVolumeLimit(int maxVolume, int maxSizeX, int maxSizeY, in
     }
 
     public static SelectionVolumeLimit defaults() {
-        return new SelectionVolumeLimit(MiningLimits.DEFAULT_VOLUME, 64, 64, 64);
+        int axis = MiningLimits.DEFAULT_SELECTION_AXIS;
+        return new SelectionVolumeLimit(MiningLimits.DEFAULT_VOLUME, axis, axis, axis);
     }
 
     public boolean fits(long spanX, long spanY, long spanZ) {

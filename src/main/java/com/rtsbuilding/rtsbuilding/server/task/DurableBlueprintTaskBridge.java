@@ -204,7 +204,7 @@ public final class DurableBlueprintTaskBridge {
             boolean countersChanged = binding.snapshot().cursorUnits() != record.cursorUnits()
                     || binding.snapshot().succeededUnits() != record.succeededUnits()
                     || binding.snapshot().failedUnits() != record.failedUnits();
-            boolean preparationFinished = binding.snapshot().payload().getBoolean(PAYLOAD_PREPARING)
+            boolean preparationFinished = binding.preparingAtCheckpoint()
                     && !binding.context().isPreparing();
             if (!terminal && !statusChanged && !countersChanged && !preparationFinished) {
                 continue;
@@ -424,11 +424,11 @@ public final class DurableBlueprintTaskBridge {
                 ? "blueprint_material_wait sources=linked_cache|linked_handlers|player_main" : "";
         return before.nextRevision(state, waitKey, gameTime,
                 record.cursorUnits(), record.succeededUnits(), record.failedUnits(),
-                runtimePayload(before.payload(), context), reason, detail);
+                runtimePayload(before, context), reason, detail);
     }
 
-    private static CompoundTag runtimePayload(CompoundTag base, BlueprintContext context) {
-        CompoundTag payload = base.copy();
+    private static CompoundTag runtimePayload(TaskSnapshot before, BlueprintContext context) {
+        CompoundTag payload = before.payload(); // accessor 已返回防御性副本
         payload.putBoolean(PAYLOAD_PREPARING, context.isPreparing());
         LinkedList<Integer> remaining = context.getRemainingQueue();
         if (remaining == null || remaining.isEmpty()) {
@@ -538,7 +538,13 @@ public final class DurableBlueprintTaskBridge {
     }
 
     private record ActiveBinding(TaskRecord record, BlueprintContext context,
-            TaskSnapshot snapshot, long lastCheckpointTick) {
+            TaskSnapshot snapshot, long lastCheckpointTick, boolean preparingAtCheckpoint) {
+        private ActiveBinding(TaskRecord record, BlueprintContext context,
+                TaskSnapshot snapshot, long lastCheckpointTick) {
+            // 绑定总是在恢复或写入当前 context 快照后创建。避免每 tick 为读一个标记
+            // 经 snapshot.payload() 复制整个剩余队列（10 万块时约 400 KB）。
+            this(record, context, snapshot, lastCheckpointTick, context.isPreparing());
+        }
     }
 
     private record FrozenSubmission(TaskId taskId, SubmissionId submissionId, UUID ownerId,
@@ -548,6 +554,8 @@ public final class DurableBlueprintTaskBridge {
         static FrozenSubmission from(TaskId taskId, SubmissionId submissionId,
                 BlueprintContext context, ResourceKey<Level> dimension) {
             RtsBlueprint blueprint = context.getBlueprint();
+            // Writer 新建整棵标签并复制每个方块实体。这个私有记录独占该树，准入队列
+            // 交给后台线程前还会执行 frozenCopy，主线程无需在构造和读取时再各复制一次。
             CompoundTag structure = BlueprintWriters.toVanillaStructureTag(blueprint);
             CompoundTag payload = new CompoundTag();
             payload.putInt(PAYLOAD_SCHEMA, 1);
@@ -591,15 +599,6 @@ public final class DurableBlueprintTaskBridge {
                     blueprint, context.getAnchor(), center, context.getYRotationSteps(),
                     context.getXRotationSteps(), context.getZRotationSteps(), preferredWorkflowEntryId,
                     structure, snapshot);
-        }
-
-        FrozenSubmission {
-            structure = structure.copy();
-        }
-
-        @Override
-        public CompoundTag structure() {
-            return structure.copy();
         }
 
         boolean sameRequest(FrozenSubmission other) {

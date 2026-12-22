@@ -261,22 +261,20 @@ final class UiMainlineTerminalRenderer {
         int y = geometry.listY;
         int w = geometry.listW;
         java.util.List<BlueprintLibraryUiEntry> filtered = state.filteredEntries();
+        BlueprintLibraryLayout.VisibleWindow window = BlueprintLibraryLayout.visibleWindow(
+                filtered.size(), state.scrollRows, geometry.listW, geometry.listH);
+        BlueprintLibraryChromeRenderer.renderScrollbar(canvas, window.scrollbar(geometry),
+                Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY);
         if (filtered.isEmpty()) {
             canvas.text(canvas.trimToWidth(language.text(state.entries.isEmpty()
                             ? "screen.rtsbuilding.blueprints.empty"
-                            : "screen.rtsbuilding.blueprints.no_results"), w - 12),
+                            : "screen.rtsbuilding.blueprints.no_results"), w - 22),
                     x + BlueprintLibraryLayout.FRAME_TEXT_X,
                     y + BlueprintLibraryLayout.EMPTY_TEXT_Y + 9,
                     UiMainlinePreviewStyle.color(
                             BlueprintLibraryStyle.SECONDARY_TEXT));
             return;
         }
-        BlueprintLibraryLayout.VisibleWindow window =
-                BlueprintLibraryLayout.visibleWindow(
-                        filtered.size(),
-                        state.scrollRows,
-                        geometry.listW,
-                        geometry.listH);
         for (int row = 0; row < window.visibleRows; row++) {
             for (int col = 0; col < window.columns; col++) {
                 int index = (window.scrollRows + row)
@@ -293,7 +291,7 @@ final class UiMainlineTerminalRenderer {
                                 actionWidths);
                 int cellX = (int) rowGeometry.hitBounds.getX();
                 int rowY = (int) rowGeometry.hitBounds.getY();
-                int cellW = (int) rowGeometry.hitBounds.getWidth();
+                int sizeWidth = canvas.textWidth(entry.size);
                 boolean selected = entry.fileName.equals(state.selectedFileName);
                 boolean enough = entry.buildPercent >= 100;
                 BlueprintLibraryChromeRenderer.renderRow(
@@ -301,14 +299,10 @@ final class UiMainlineTerminalRenderer {
                         rowGeometry,
                         entry,
                         selected,
-                        selected,
                         Double.NEGATIVE_INFINITY,
                         Double.NEGATIVE_INFINITY);
-                int rightTextX = selected
-                        ? (int) rowGeometry.save.getX() - 4
-                        : cellX + cellW
-                                - BlueprintLibraryLayout.ROW_PERCENT_RIGHT;
-                canvas.text(canvas.trimToWidth(entry.name, Math.max(32, rightTextX - cellX - 8)),
+                canvas.text(canvas.trimToWidth(entry.name,
+                                rowGeometry.nameWidth(selected, entry.valid(), sizeWidth)),
                         cellX + BlueprintLibraryLayout.ROW_NAME_X,
                         rowY + BlueprintLibraryLayout.ROW_NAME_Y + 8,
                         UiMainlinePreviewStyle.color(
@@ -334,9 +328,13 @@ final class UiMainlineTerminalRenderer {
                             language.text(
                                     "screen.rtsbuilding.blueprints.delete"));
                 } else {
-                    canvas.text(entry.buildPercent + "%",
-                            cellX + cellW
-                                    - BlueprintLibraryLayout.ROW_PERCENT_RIGHT,
+                    if (rowGeometry.showSize(sizeWidth)) {
+                        canvas.text(entry.size, rowGeometry.sizeX(sizeWidth),
+                                rowY + BlueprintLibraryLayout.ROW_NAME_Y + 8,
+                                UiMainlinePreviewStyle.color(BlueprintLibraryStyle.ROW_SIZE_TEXT));
+                    }
+                    String percent = entry.buildPercent + "%";
+                    canvas.text(percent, rowGeometry.progress.right() - canvas.textWidth(percent),
                             rowY + BlueprintLibraryLayout.ROW_NAME_Y + 8,
                             UiMainlinePreviewStyle.color(
                                     enough
@@ -345,11 +343,6 @@ final class UiMainlineTerminalRenderer {
                                             : BlueprintLibraryStyle
                                                     .ROW_PERCENT_TEXT));
                 }
-                canvas.text(canvas.trimToWidth(entry.size, Math.max(24, cellW - 70)),
-                        cellX + BlueprintLibraryLayout.ROW_NAME_X,
-                        rowY + BlueprintLibraryLayout.ROW_SIZE_Y + 8,
-                        UiMainlinePreviewStyle.color(
-                                BlueprintLibraryStyle.ROW_SIZE_TEXT));
             }
         }
     }
@@ -413,7 +406,7 @@ final class UiMainlineTerminalRenderer {
                         label,
                         Math.max(
                                 8,
-                                (int) bounds.getWidth() - 8)),
+                                (int) bounds.getWidth() - 3)),
                 bounds.getX() + bounds.getWidth() / 2.0D,
                 bounds.getY() + 11,
                 UiMainlinePreviewStyle.color(

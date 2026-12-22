@@ -30,7 +30,7 @@ final class BlueprintLibraryRenderSupport {
                         label,
                         Math.max(
                                 8,
-                                (int) bounds.getWidth() - 6)),
+                                (int) bounds.getWidth() - 3)),
                 (int) bounds.getX()
                         + (int) bounds.getWidth() / 2,
                 (int) bounds.getY() + 3,
@@ -45,9 +45,11 @@ final class BlueprintLibraryRenderSupport {
             Font font,
             String value,
             int width) {
-        return RtsClientUiUtil.trimToWidth(
-                font,
-                value == null ? "" : value,
-                width);
+        if (value == null || width <= 0) return "";
+        if (font.width(value) <= width) return value;
+        String suffix = "...";
+        int available = width - font.width(suffix);
+        return available <= 0 ? font.plainSubstrByWidth(suffix, width)
+                : font.plainSubstrByWidth(value, available) + suffix;
     }
 }

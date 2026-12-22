@@ -39,7 +39,7 @@ final class BlueprintPreviewGeometryCache {
     }
 
     void prepare(RtsBlueprint blueprint, int requestedY, int requestedX, int requestedZ, int requestedLimit) {
-        int safeLimit = Math.max(1, requestedLimit);
+        int safeLimit = requestedLimit == 0 ? blueprint.blockCount() : Math.max(1, requestedLimit);
         if (source != blueprint || limit != safeLimit) {
             source = blueprint;
             limit = safeLimit;

@@ -2,6 +2,7 @@ package com.rtsbuilding.rtsbuilding.client.screen.shape;
 
 import com.rtsbuilding.rtsbuilding.client.screen.culling.RtsCullingBox;
 import com.rtsbuilding.rtsbuilding.client.screen.quickbuild.BuildShape;
+import com.rtsbuilding.rtsbuilding.common.config.RtsServerConfigView;
 import com.rtsbuilding.rtsbuilding.common.shape.model.ShapeFillMode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -22,6 +23,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @org.junit.jupiter.api.extension.ExtendWith(com.rtsbuilding.rtsbuilding.test.ShapeConfigFixture.class)
 class ShapeGenerationPlanCacheTest {
+    @Test
+    void defaultBuildAndDestroyPlansIncludeEveryBlockOfASixtyFourCube() {
+        var defaults = RtsServerConfigView.defaults();
+        var range = limits(defaults.maxSelectionSizeX(), defaults.maxSelectionSizeY(),
+                defaults.maxSelectionSizeZ(), defaults.maxSelectionVolume());
+        var input = input(BuildShape.BOX, new BlockPos(64, 0, 64), 64);
+        for (boolean destroy : new boolean[] {false, true}) {
+            var cache = new ShapeGenerationPlanCache();
+            List<BlockPos> positions = cache.positions(new ShapeGenerationPlanCache.Request(
+                    input, ShapeFillMode.FILL, null, destroy, range,
+                    defaults.maxShapeDimension(), defaults.maxShapeRadius()));
+            assertEquals(262_144, positions.size());
+            assertTrue(positions.contains(new BlockPos(63, 63, 63)));
+            assertEquals(64, cache.bounds().width());
+            assertEquals(64, cache.bounds().height());
+            assertEquals(64, cache.bounds().depth());
+        }
+    }
+
     @Test
     void advancedBuildingKeepsAxisRuleWhileRangeDestroyKeepsValidLongBox() {
         var box = new RtsCullingBox(0, BlockPos.ZERO, new BlockPos(511, 0, 0));

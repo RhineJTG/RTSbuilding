@@ -197,7 +197,8 @@ final class BuilderScreenLifecycleOwner {
         }
 
     void removed() {
-
+            BlueprintPanel.releaseLibraryScrollbar();
+            BlueprintPanel.blurLibrarySearch();
             RtsCreateValueSettingsCompat.cancelPendingHold();
             screen.storageBatchSelection.deactivate(screen.getMinecraft(), false);
             screen.aiChatPanel.close();

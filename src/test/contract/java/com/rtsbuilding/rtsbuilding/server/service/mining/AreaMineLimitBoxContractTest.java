@@ -16,9 +16,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class AreaMineLimitBoxContractTest {
     @Test
     void defaultVolumeAllowsCubeAndLongThinSelectionWithoutAxisCaps() {
-        assertTrue(MiningSelectionBounds.between(0, 35, 0, 35, 0, 35).fits(MiningLimits.DEFAULT_VOLUME));
+        assertTrue(MiningSelectionBounds.between(0, 63, 0, 63, 0, 63).fits(MiningLimits.DEFAULT_VOLUME));
         assertTrue(MiningSelectionBounds.between(0, 511, 64, 64, 0, 63).fits(MiningLimits.DEFAULT_VOLUME));
-        assertFalse(MiningSelectionBounds.between(0, 36, 0, 36, 0, 36).fits(MiningLimits.DEFAULT_VOLUME));
+        assertFalse(MiningSelectionBounds.between(0, 64, 0, 63, 0, 63).fits(MiningLimits.DEFAULT_VOLUME));
     }
 
     @Test
@@ -32,7 +32,7 @@ class AreaMineLimitBoxContractTest {
     void reversedCornersAreNormalizedButNeverShrunk() {
         var box = MiningSelectionBounds.between(49, 10, 59, 20, 69, 30);
         assertEquals(new MiningSelectionBounds(10, 49, 20, 59, 30, 69), box);
-        assertFalse(box.fits(MiningLimits.DEFAULT_VOLUME));
+        assertFalse(box.fits(46_656));
         assertTrue(box.fits(64_000));
     }
 

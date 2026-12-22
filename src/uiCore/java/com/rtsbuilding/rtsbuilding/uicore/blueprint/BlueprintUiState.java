@@ -114,7 +114,7 @@ public final class BlueprintUiState {
     }
 
     public BlueprintUiState withNameWindow(boolean open, boolean captureMode, String draft) {
-        return withNameWindowState(open, captureMode, draft, open && !captureMode);
+        return withNameWindowState(open, captureMode, draft, open);
     }
 
     public BlueprintUiState withNameDraft(String draft) {
@@ -133,13 +133,12 @@ public final class BlueprintUiState {
         String safeText = safe(text);
         String base = nameReplaceOnType ? "" : nameDraft;
         String combined = base + safeText;
-        return withNameDraft(combined.substring(0, Math.min(80, combined.length())), false);
+        return withNameDraft(BlueprintTextInput.singleLine(combined, BlueprintDialogState.MAX_NAME_LENGTH), false);
     }
 
     public BlueprintUiState backspaceName() {
         if (nameReplaceOnType) return withNameDraft("", false);
-        if (nameDraft.isEmpty()) return withNameDraft("", false);
-        return withNameDraft(nameDraft.substring(0, nameDraft.length() - 1), false);
+        return withNameDraft(BlueprintTextInput.backspace(nameDraft), false);
     }
 
     private BlueprintUiState withNameWindowState(boolean open, boolean captureMode, String draft,

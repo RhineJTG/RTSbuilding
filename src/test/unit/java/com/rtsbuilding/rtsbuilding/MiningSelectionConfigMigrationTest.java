@@ -33,6 +33,39 @@ class MiningSelectionConfigMigrationTest {
     }
 
     @Test
+    void oldDefaultCubesUpgradeOnceAcrossConfigGenerations() {
+        var upgraded = new MiningSelectionConfigMigration.Result(262_144, 64, 64, 64, true);
+        for (var source : java.util.List.of(
+                MiningSelectionConfigMigration.Source.values(46_656, 64, 64, 64, 0, 0, 0, 0, 0, 0),
+                MiningSelectionConfigMigration.Source.values(46_656, 36, 36, 36, 0, 0, 0, 0, 0, 0),
+                MiningSelectionConfigMigration.Source.values(46_656, 36, 36, 36, 46_656, 36, 36, 36, 36, 98_304),
+                MiningSelectionConfigMigration.Source.values(46_656, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+                MiningSelectionConfigMigration.Source.values(0, 0, 0, 0, 46_656, 36, 36, 36, 36, 98_304),
+                MiningSelectionConfigMigration.Source.values(0, 0, 0, 0, 0, 0, 0, 0, 36, 0))) {
+            assertEquals(upgraded, MiningSelectionConfigMigration.resolve(source, 0));
+            assertEquals(upgraded, MiningSelectionConfigMigration.resolve(source, 1));
+            assertEquals(MiningSelectionConfigMigration.resolve(source),
+                    MiningSelectionConfigMigration.resolve(source, 2));
+        }
+        var written = MiningSelectionConfigMigration.Source.values(
+                262_144, 64, 64, 64, 46_656, 36, 36, 36, 36, 98_304);
+        assertFalse(MiningSelectionConfigMigration.resolve(written, 2).changed());
+    }
+
+    @Test
+    void oldCustomSelectionLimitsAreKeptAsAGroup() {
+        for (var source : java.util.List.of(
+                MiningSelectionConfigMigration.Source.fromRawToml(LEGACY_FULL_TOML),
+                MiningSelectionConfigMigration.Source.values(0, 0, 0, 0, 0, 0, 0, 0, 0, 46_656),
+                MiningSelectionConfigMigration.Source.values(46_656, 64, 36, 64, 0, 0, 0, 0, 0, 0),
+                MiningSelectionConfigMigration.Source.values(50_000, 36, 36, 36, 0, 0, 0, 0, 0, 0),
+                MiningSelectionConfigMigration.Source.values(50_000, 64, 64, 64, 0, 0, 0, 0, 0, 0))) {
+            assertEquals(MiningSelectionConfigMigration.resolve(source),
+                    MiningSelectionConfigMigration.resolve(source, 1));
+        }
+    }
+
+    @Test
     void zeroPlaceholdersAndTargetsOnlyDoNotReintroduceLegacyAxisDefault() {
         MiningSelectionConfigMigration.Result zero = MiningSelectionConfigMigration.resolve(
                 MiningSelectionConfigMigration.Source.fromRawToml("""

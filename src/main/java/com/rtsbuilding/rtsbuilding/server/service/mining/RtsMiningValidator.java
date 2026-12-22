@@ -26,7 +26,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * <p><b>常量限制：</b>
  * <ul>
  *   <li>{@link #ULTIMINE_MAX_BLOCKS} — 未加载配置时的连锁数量默认值，不是运行时上限</li>
- *   <li>区域挖掘与范围破坏共用 {@link #areaMineMaxVolume()}，没有独立轴向限制</li>
+ *   <li>区域挖掘与范围破坏共用 {@link #areaMineSelectionLimit()} 的体积和三轴限制</li>
  *   <li>{@link #ULTIMINE_BLOCKS_PER_TICK}=32 — 单个挖掘任务切片处理的目标数（节流）</li>
  * </ul>
  *
@@ -50,7 +50,7 @@ public final class RtsMiningValidator {
 
     /** 仅保留旧 API 常量，区域不再按此值限制每个方向。 */
     @Deprecated
-    public static final int AREA_MINE_MAX_SIZE = 36;
+    public static final int AREA_MINE_MAX_SIZE = MiningLimits.DEFAULT_SELECTION_AXIS;
 
     /** 兼容旧 API 的实现容量；新请求仍应通过统一体积接纳检查。 */
     public static final int AREA_DESTROY_MAX_TARGETS = MiningLimits.MAX_VOLUME;
@@ -76,11 +76,11 @@ public final class RtsMiningValidator {
         return MiningLimits.clampVolume(configIntOrDefault(Config::areaMineMaxVolume, MiningLimits.DEFAULT_VOLUME));
     }
 
-    public static int areaMineMaxWidth() { return configIntOrDefault(Config::areaMineMaxWidth, 64); }
+    public static int areaMineMaxWidth() { return configIntOrDefault(Config::areaMineMaxWidth, MiningLimits.DEFAULT_SELECTION_AXIS); }
 
-    public static int areaMineMaxHeight() { return configIntOrDefault(Config::areaMineMaxHeight, 64); }
+    public static int areaMineMaxHeight() { return configIntOrDefault(Config::areaMineMaxHeight, MiningLimits.DEFAULT_SELECTION_AXIS); }
 
-    public static int areaMineMaxDepth() { return configIntOrDefault(Config::areaMineMaxDepth, 64); }
+    public static int areaMineMaxDepth() { return configIntOrDefault(Config::areaMineMaxDepth, MiningLimits.DEFAULT_SELECTION_AXIS); }
 
     public static int areaDestroyMaxTargets() {
         return areaMineMaxVolume();

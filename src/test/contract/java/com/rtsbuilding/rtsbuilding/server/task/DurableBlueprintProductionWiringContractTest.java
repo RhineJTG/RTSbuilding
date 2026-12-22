@@ -57,13 +57,14 @@ class DurableBlueprintProductionWiringContractTest {
     }
 
     @Test
-    void blueprintPreparationDrainsTheOrderedQueueInsteadOfClearingItAtReadyBoundary() throws IOException {
+    void blueprintPreparationPublishesTheFullQueueOnlyOnceReady() throws IOException {
         String payload = read("server/task/BlueprintTaskPayload.java");
-        String queueStage = between(payload, "case QUEUE ->", "case READY ->");
-
-        assertTrue(queueStage.contains("context.getRemainingQueue().addLast(orderedIndices.remove())"));
-        assertFalse(queueStage.contains("setRemainingQueue("),
-                "QUEUE 阶段结束时重新分配空队列会静默丢失全部放置计划");
+        String publish = between(payload, "if (preparation.ready())", "preparation = null");
+        assertTrue(publish.contains("context.setPlacementPlans(preparation.plans())"));
+        assertTrue(publish.contains("context.setRemainingQueue(preparation.remaining())"));
+        assertTrue(publish.contains("context.setPreparing(false)"));
+        assertFalse(payload.contains("context.setRemainingQueue(new LinkedList"),
+                "准备完成时重新分配空队列会静默丢失全部放置计划");
     }
 
     @Test

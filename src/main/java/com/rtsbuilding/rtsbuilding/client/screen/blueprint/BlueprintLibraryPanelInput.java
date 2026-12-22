@@ -81,6 +81,11 @@ final class BlueprintLibraryPanelInput {
                 return dispatch(
                         BlueprintLibraryUiAction.Type.FOCUS_SEARCH,
                         controller);
+            case SCROLLBAR:
+                BlueprintLibraryLayout.VisibleWindow window = BlueprintLibraryLayout.visibleWindow(
+                        state.filteredEntries().size(), state.scrollRows, geometry.listW, geometry.listH);
+                BlueprintPanel.pressLibraryScrollbar(window.scrollbar(geometry), mouseY);
+                return true;
             case SAVE_AS:
             case RENAME:
             case DELETE:

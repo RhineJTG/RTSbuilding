@@ -144,6 +144,7 @@ final class BuilderScreenWorldQueryOwner {
         }
 
     void blurSearchFocus() {
+            BlueprintPanel.blurLibrarySearch();
             boolean blurred = false;
             if (screen.searchBox != null && screen.searchBox.isFocused()) {
                 screen.searchBox.setFocused(false);
@@ -196,6 +197,8 @@ final class BuilderScreenWorldQueryOwner {
 
     boolean isSearchFocused() {
             return (screen.searchBox != null && screen.searchBox.isFocused())
+                    || BlueprintPanel.librarySearchFocused()
+                    || BlueprintPanel.isNameDialogOpen()
                     || (screen.craftSearchBox != null && screen.craftSearchBox.isFocused())
                     || screen.aiChatPanel.isInputFocused();
         }

@@ -25,7 +25,7 @@ final class BlueprintNameDialog {
 
     /** 直接消费 Core 快照，避免生产窗与离屏窗各自拼装一套字段。 */
     static void renderCoreContent(GuiGraphics g, Font font, int x, int y, int w, int h,
-            BlueprintUiState state, double confirmHover, double cancelHover) {
+            BlueprintUiState state, String currentName, double confirmHover, double cancelHover) {
         MinecraftUiCanvas canvas = new MinecraftUiCanvas(g, font);
         int textY = y + BlueprintWindowLayout.NAME_SUMMARY_TOP;
         if (state.captureNameMode) {
@@ -43,7 +43,7 @@ final class BlueprintNameDialog {
                     textY, BlueprintDialogStyle.READY.toArgb(), false);
         } else {
             g.drawString(font, trim(font, text("screen.rtsbuilding.blueprints.name_dialog_current",
-                            state.blueprintName),
+                            currentName),
                             w - BlueprintWindowLayout.NAME_SUMMARY_TEXT_INSET * 2),
                     x + BlueprintWindowLayout.NAME_SUMMARY_TEXT_INSET,
                     textY, BlueprintDialogStyle.CURRENT_NAME_TEXT.toArgb(), false);
@@ -58,8 +58,8 @@ final class BlueprintNameDialog {
                         BlueprintWindowLayout.NAME_INPUT_H), 1.0D,
                 BlueprintDialogStyle.INPUT_BACKGROUND, BlueprintDialogStyle.INPUT_BORDER,
                 BlueprintDialogStyle.DARK_BORDER);
-        g.drawString(font, trim(font, state.nameDraft + "_",
-                        layout.inputW - BlueprintWindowLayout.NAME_INPUT_TEXT_INSET * 2),
+        g.drawString(font, font.plainSubstrByWidth(state.nameDraft + "_",
+                        layout.inputW - BlueprintWindowLayout.NAME_INPUT_TEXT_INSET * 2, true),
                 layout.inputX + BlueprintWindowLayout.NAME_INPUT_TEXT_INSET,
                 layout.inputY + BlueprintWindowLayout.NAME_INPUT_TEXT_TOP,
                 BlueprintDialogStyle.PRIMARY_TEXT.toArgb(), false);

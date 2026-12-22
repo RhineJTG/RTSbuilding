@@ -16,7 +16,9 @@ import net.minecraft.world.level.material.Fluids;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 预计算放置计划——将旋转、材质查找、流体成本、方块实体标签等
@@ -36,7 +38,35 @@ import java.util.List;
  */
 public final class BlockPlacementPlanner {
 
-    private BlockPlacementPlanner() {
+    private final BlockPos anchor;
+    private final BlockPos centerOffset;
+    private final int ySteps;
+    private final int xSteps;
+    private final int zSteps;
+    private final Map<BlockState, PlacementPlan> templates = new IdentityHashMap<>();
+
+    public BlockPlacementPlanner(BlockPos anchor, BlockPos centerOffset, int ySteps, int xSteps, int zSteps) {
+        this.anchor = anchor;
+        this.centerOffset = centerOffset;
+        this.ySteps = ySteps;
+        this.xSteps = xSteps;
+        this.zSteps = zSteps;
+    }
+
+    /** 只在同一任务中复用由原始状态决定的旋转和消耗，坐标、方块实体始终取当前方块。 */
+    @Nullable
+    public PlacementPlan plan(RtsBlueprintBlock block) {
+        if (block == null || block.isMissingBlock()) return null;
+        PlacementPlan template = templates.get(block.state());
+        if (template == null) {
+            template = computeOne(block, anchor, centerOffset, ySteps, xSteps, zSteps);
+            templates.put(block.state(), template);
+            return template;
+        }
+        BlockPos target = anchor.offset(BlueprintTransform.rotateAroundCenter(
+                block.relativePos(), ySteps, xSteps, zSteps, centerOffset));
+        return new PlacementPlan(target, template.state(), template.items(),
+                template.fluidCost(), block.blockEntityTag());
     }
 
     /**
@@ -83,8 +113,9 @@ public final class BlockPlacementPlanner {
         List<RtsBlueprintBlock> blocks = blueprint.blocks();
         List<PlacementPlan> plans = new ArrayList<>(blocks.size());
 
+        BlockPlacementPlanner planner = new BlockPlacementPlanner(anchor, centerOffset, ySteps, xSteps, zSteps);
         for (RtsBlueprintBlock block : blocks) {
-            plans.add(computeOne(block, anchor, centerOffset, ySteps, xSteps, zSteps));
+            plans.add(planner.plan(block));
         }
 
         // 缺失方块使用 null 占位，List.copyOf 会拒绝 null。

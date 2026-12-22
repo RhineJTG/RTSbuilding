@@ -10,7 +10,10 @@ import java.util.List;
 
 /** 底部“蓝图空间”生产布局的 Java 8 描述，不持有 Minecraft Font。 */
 public final class BlueprintLibraryLayout {
-    public static final int ROW_H = 24;
+    public static final int ROW_H = 17;
+    private static final int MIN_CELL_WIDTH = 166;
+    private static final int SCROLLBAR_WIDTH = 8;
+    private static final int LIST_INSETS = 2 + SCROLLBAR_WIDTH + 2;
     public static final int BUTTON_H = 14;
     public static final int SEARCH_H = 14;
     public static final int DETAIL_BUTTON_H = 14;
@@ -23,11 +26,7 @@ public final class BlueprintLibraryLayout {
     public static final int EMPTY_TEXT_Y = 8;
     public static final int ROW_NAME_X = 5;
     public static final int ROW_NAME_Y = 4;
-    public static final int ROW_SIZE_Y = 14;
-    public static final int ROW_PERCENT_RIGHT = 36;
-    public static final int ROW_PROGRESS_X = 64;
-    public static final int ROW_PROGRESS_RIGHT = 4;
-    public static final int ROW_PROGRESS_BOTTOM = 5;
+    private static final int ROW_PROGRESS_WIDTH = 26;
     public static final int DETAILS_NAME_Y = 6;
     public static final int DETAILS_META_Y = 18;
     public static final int DETAILS_SUMMARY_Y = 31;
@@ -52,18 +51,21 @@ public final class BlueprintLibraryLayout {
         int listY = y + 19;
         int statusY = y + height - 13;
         int listH = Math.max(24, statusY - listY - 4);
-        int detailsW = Math.min(210, Math.max(148, width / 4));
-        int listW = Math.max(120, width - detailsW - DETAILS_GAP);
+        int detailsW = Math.min(Math.max(0, width - 152 - DETAILS_GAP),
+                Math.min(210, Math.max(148, width / 4)));
+        int listW = width - detailsW - DETAILS_GAP;
         return new Geometry(x, y, width, height, listY, statusY, listH,
                 listW, x + listW + DETAILS_GAP, detailsW);
     }
 
     public static int listColumns(int width) {
-        return width >= 320 ? 2 : 1;
+        // 固定预留滚动条，过滤后不因条目减少而改变列数或命中位置。
+        return Math.max(1, (width - LIST_INSETS + LIST_COLUMN_GAP)
+                / (MIN_CELL_WIDTH + LIST_COLUMN_GAP));
     }
 
     public static int listCellWidth(int width, int columns) {
-        return Math.max(80, (width - 2 - (Math.max(1, columns) - 1) * LIST_COLUMN_GAP)
+        return Math.max(1, (width - LIST_INSETS - (Math.max(1, columns) - 1) * LIST_COLUMN_GAP)
                 / Math.max(1, columns));
     }
 
@@ -97,11 +99,11 @@ public final class BlueprintLibraryLayout {
         int safeCount = Math.max(0, entryCount);
         int columns = listColumns(listWidth);
         int visibleRows = Math.max(1, listHeight / ROW_H);
-        int clampedScroll = clamp(scrollRows, 0,
-                maxListScroll(safeCount, columns, visibleRows));
+        int maxScroll = maxListScroll(safeCount, columns, visibleRows);
+        int clampedScroll = clamp(scrollRows, 0, maxScroll);
         int fromIndex = Math.min(safeCount, clampedScroll * columns);
         int toIndex = Math.min(safeCount, fromIndex + visibleRows * columns);
-        return new VisibleWindow(fromIndex, toIndex, columns, visibleRows, clampedScroll);
+        return new VisibleWindow(fromIndex, toIndex, columns, visibleRows, clampedScroll, maxScroll);
     }
 
     public static TopBar topBar(int x, int width, boolean captureActive,
@@ -115,10 +117,11 @@ public final class BlueprintLibraryLayout {
         int searchX = x + actionW + TOP_SEARCH_GAP;
         int searchW = Math.max(60, x + width - searchX);
         if (searchW < 80) {
-            folderW = 56;
-            importW = 44;
-            syncW = 58;
-            captureW = 70;
+            int budget = Math.max(0, Math.min(228, width - 50 - TOP_GAP * 3 - 6));
+            folderW = budget * 56 / 228;
+            importW = budget * 44 / 228;
+            syncW = budget * 58 / 228;
+            captureW = budget - folderW - importW - syncW;
             actionW = folderW + importW + syncW + captureW + TOP_GAP * 3;
             searchX = x + actionW + 6;
             searchW = Math.max(50, x + width - searchX);
@@ -134,14 +137,15 @@ public final class BlueprintLibraryLayout {
     public static RowActions rowActions(int cellX, int rowY, int cellWidth,
                                         int saveTextWidth, int renameTextWidth,
                                         int deleteTextWidth) {
-        int gap = 3;
-        int saveW = clamp(saveTextWidth + 12, 38, 46);
-        int renameW = clamp(renameTextWidth + 12, 38, 48);
-        int deleteW = clamp(deleteTextWidth + 12, 34, 42);
+        int gap = 2;
+        int maxButtonW = Math.max(1, (cellWidth - 45 - gap * 2) / 3);
+        int saveW = Math.min(maxButtonW, clamp(saveTextWidth + 8, 26, 46));
+        int renameW = Math.min(maxButtonW, clamp(renameTextWidth + 8, 26, 48));
+        int deleteW = Math.min(maxButtonW, clamp(deleteTextWidth + 8, 22, 42));
         int totalW = saveW + renameW + deleteW + gap * 2;
         int x = cellX + Math.max(4, cellWidth - totalW - 4);
         return new RowActions(x, saveW, x + saveW + gap, renameW,
-                x + saveW + gap + renameW + gap, deleteW, rowY + 5);
+                x + saveW + gap + renameW + gap, deleteW, rowY + (ROW_H - DETAIL_BUTTON_H) / 2);
     }
 
     /**
@@ -166,24 +170,19 @@ public final class BlueprintLibraryLayout {
         int cellWidth = listCellWidth(listWidth, columns);
         int cellX = listX + 1 + column * (cellWidth + LIST_COLUMN_GAP);
         int rowY = listY + row * ROW_H;
-        int cellRight = Math.min(listX + listWidth - 1, cellX + cellWidth);
-        int actualWidth = Math.max(44, cellRight - cellX);
         RowActions actions = rowActions(
                 cellX,
                 rowY,
-                actualWidth,
+                cellWidth,
                 textWidths.save,
                 textWidths.rename,
                 textWidths.delete);
-        int progressX = cellX + ROW_PROGRESS_X;
-        int progressWidth = Math.max(
-                12,
-                cellX + actualWidth - progressX - ROW_PROGRESS_RIGHT);
+        int progressX = cellX + cellWidth - ROW_PROGRESS_WIDTH - 4;
         return new RowGeometry(
                 row,
                 column,
-                new UiRect(cellX, rowY, actualWidth, ROW_H),
-                new UiRect(cellX, rowY + 1, actualWidth, ROW_H - 2),
+                new UiRect(cellX, rowY, cellWidth, ROW_H),
+                new UiRect(cellX, rowY + 1, cellWidth, ROW_H - 2),
                 new UiRect(
                         actions.saveX,
                         actions.buttonY,
@@ -201,8 +200,8 @@ public final class BlueprintLibraryLayout {
                         DETAIL_BUTTON_H),
                 new UiRect(
                         progressX,
-                        rowY + ROW_H - ROW_PROGRESS_BOTTOM,
-                        progressWidth,
+                        rowY + ROW_H - 4,
+                        ROW_PROGRESS_WIDTH,
                         2));
     }
 
@@ -220,14 +219,17 @@ public final class BlueprintLibraryLayout {
                 previewSlots(
                         geometry.detailsX + FRAME_TEXT_X,
                         geometry.listY + DETAILS_CONTENT_Y,
-                        geometry.listY + geometry.listH - 4));
+                        geometry.listY + geometry.listH - 4,
+                        geometry.detailsW - 2 * FRAME_TEXT_X));
     }
 
-    public static List<UiRect> previewSlots(int x, int y, int bottomY) {
+    public static List<UiRect> previewSlots(int x, int y, int bottomY, int width) {
+        if (width < PREVIEW_ITEM_SIZE) return Collections.emptyList();
+        int columns = Math.min(PREVIEW_COLUMNS, 1 + (width - PREVIEW_ITEM_SIZE) / PREVIEW_ITEM_PITCH);
         List<UiRect> slots = new ArrayList<UiRect>();
         for (int index = 0; index < MAX_PREVIEW_ITEMS; index++) {
-            int slotX = x + (index % PREVIEW_COLUMNS) * PREVIEW_ITEM_PITCH;
-            int slotY = y + (index / PREVIEW_COLUMNS) * PREVIEW_ITEM_PITCH;
+            int slotX = x + (index % columns) * PREVIEW_ITEM_PITCH;
+            int slotY = y + (index / columns) * PREVIEW_ITEM_PITCH;
             if (slotY + PREVIEW_ITEM_SIZE > bottomY) {
                 break;
             }
@@ -283,6 +285,9 @@ public final class BlueprintLibraryLayout {
                     state.scrollRows,
                     geometry.listW,
                     geometry.listH);
+            if (window.maxScroll > 0 && window.scrollbar(geometry).track.contains(mouseX, mouseY)) {
+                return Hit.control(Control.SCROLLBAR);
+            }
             for (int visibleRow = 0;
                  visibleRow < window.visibleRows;
                  visibleRow++) {
@@ -303,6 +308,9 @@ public final class BlueprintLibraryLayout {
                         continue;
                     }
                     BlueprintLibraryUiEntry entry = filtered.get(index);
+                    if (!entry.fileName.equals(state.selectedFileName)) {
+                        return Hit.entry(Control.SELECT, index);
+                    }
                     if (entry.valid() && row.save.contains(mouseX, mouseY)) {
                         return Hit.entry(Control.SAVE_AS, index);
                     }
@@ -432,19 +440,53 @@ public final class BlueprintLibraryLayout {
     }
 
     public static final class VisibleWindow {
-        public final int fromIndex, toIndex, columns, visibleRows, scrollRows;
+        public final int fromIndex, toIndex, columns, visibleRows, scrollRows, maxScroll;
 
         private VisibleWindow(int fromIndex, int toIndex, int columns,
-                              int visibleRows, int scrollRows) {
+                              int visibleRows, int scrollRows, int maxScroll) {
             this.fromIndex = fromIndex;
             this.toIndex = toIndex;
             this.columns = columns;
             this.visibleRows = visibleRows;
             this.scrollRows = scrollRows;
+            this.maxScroll = maxScroll;
         }
 
         public int size() {
             return Math.max(0, toIndex - fromIndex);
+        }
+
+        public Scrollbar scrollbar(Geometry geometry) {
+            return new Scrollbar(geometry, this);
+        }
+    }
+
+    /** 轨道和滑块使用同一组行数，拖动时保留按下位置，避免大列表取整后跳行。 */
+    public static final class Scrollbar {
+        public final UiRect track, thumb;
+        public final int maxScroll;
+        private final double travel, exactTop;
+
+        private Scrollbar(Geometry geometry, VisibleWindow window) {
+            maxScroll = window.maxScroll;
+            int height = geometry.listH - 4;
+            track = new UiRect(geometry.listBounds.right() - SCROLLBAR_WIDTH - 1,
+                    geometry.listY + 2, SCROLLBAR_WIDTH, height);
+            int thumbHeight = Math.max(10, height * window.visibleRows / (window.visibleRows + maxScroll));
+            travel = height - thumbHeight;
+            exactTop = track.getY() + travel * window.scrollRows / Math.max(1, maxScroll);
+            thumb = new UiRect(track.getX(), Math.round(exactTop), SCROLLBAR_WIDTH, thumbHeight);
+        }
+
+        public double grabOffset(double mouseY) {
+            return mouseY >= thumb.getY() && mouseY < thumb.bottom()
+                    ? mouseY - exactTop : thumb.getHeight() / 2.0D;
+        }
+
+        public int scrollRowsAt(double mouseY, double offset) {
+            if (travel <= 0) return 0;
+            double fraction = Math.min(1, Math.max(0, (mouseY - offset - track.getY()) / travel));
+            return (int) Math.round(fraction * maxScroll);
         }
     }
 
@@ -480,6 +522,20 @@ public final class BlueprintLibraryLayout {
             this.delete = delete;
             this.progress = progress;
         }
+
+        public int sizeX(int sizeWidth) {
+            return (int) progress.getX() - 6 - sizeWidth;
+        }
+
+        public boolean showSize(int sizeWidth) {
+            return sizeX(sizeWidth) >= card.getX() + 72;
+        }
+
+        public int nameWidth(boolean selected, boolean valid, int sizeWidth) {
+            double right = selected ? (valid ? save : delete).getX()
+                    : showSize(sizeWidth) ? sizeX(sizeWidth) : progress.getX();
+            return Math.max(0, (int) (right - card.getX()) - ROW_NAME_X - 5);
+        }
     }
 
     public static final class DetailsGeometry {
@@ -503,6 +559,7 @@ public final class BlueprintLibraryLayout {
         SYNC_CREATE,
         TOGGLE_CAPTURE,
         SEARCH,
+        SCROLLBAR,
         SELECT,
         SAVE_AS,
         RENAME,

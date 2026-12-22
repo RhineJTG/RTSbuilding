@@ -7,21 +7,27 @@ package com.rtsbuilding.rtsbuilding;
  * 其他数值必须原样保留；实际写回由 {@link Config} 在 NeoForge 完成配置加载后负责。</p>
  */
 final class ServerConfigMigration {
-    static final int CURRENT_REVISION = 1;
+    static final int RANGE_DEFAULTS_REVISION = 2;
+    static final int CURRENT_REVISION = RANGE_DEFAULTS_REVISION;
     static final int CURRENT_MINING_SLICE = 32;
     static final long CURRENT_TASK_BUDGET_NANOS = 8_000_000L;
 
     private ServerConfigMigration() {
     }
 
+    /** 仅升级旧版默认值。升级后服主仍可明确设置 20000。 */
+    static int blueprintLimit(int revision, int configured) {
+        return revision < RANGE_DEFAULTS_REVISION && configured == 20_000 ? 0 : configured;
+    }
+
     static Values migrate(int revision, int miningSlice, long taskBudgetNanos) {
         if (revision >= CURRENT_REVISION) {
             return new Values(revision, miningSlice, taskBudgetNanos);
         }
-        int migratedSlice = miningSlice == 8 || miningSlice == 16
+        int migratedSlice = revision < 1 && (miningSlice == 8 || miningSlice == 16)
                 ? CURRENT_MINING_SLICE
                 : miningSlice;
-        long migratedBudget = taskBudgetNanos == 4_000_000L
+        long migratedBudget = revision < 1 && taskBudgetNanos == 4_000_000L
                 ? CURRENT_TASK_BUDGET_NANOS
                 : taskBudgetNanos;
         return new Values(CURRENT_REVISION, migratedSlice, migratedBudget);

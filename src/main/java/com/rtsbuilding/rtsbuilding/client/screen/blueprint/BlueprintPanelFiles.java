@@ -1,5 +1,7 @@
 package com.rtsbuilding.rtsbuilding.client.screen.blueprint;
 
+import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintDialogState;
+import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintTextInput;
 import net.neoforged.fml.loading.FMLPaths;
 
 import java.nio.charset.StandardCharsets;
@@ -176,12 +178,12 @@ final class BlueprintPanelFiles {
             clean = clean.substring(0, clean.length() - 4);
         }
         clean = clean.replaceAll("[\\\\/:*?\"<>|]+", "_").replaceAll("\\s+", "_");
-        clean = clean.replaceAll("[^A-Za-z0-9._\\-\\u4e00-\\u9fff]+", "_");
+        clean = clean.replaceAll("[^A-Za-z0-9._\\-\\p{IsHan}，。！？、：；（）【】《》「」“”‘’·—…０-９Ａ-Ｚａ-ｚ]+", "_");
         clean = clean.replaceAll("_+", "_");
         if (clean.isBlank() || clean.equals(".") || clean.equals("..")) {
             clean = "blueprint";
         }
-        return clean.length() > 80 ? clean.substring(0, 80) : clean;
+        return BlueprintTextInput.singleLine(clean, BlueprintDialogState.MAX_NAME_LENGTH);
     }
 
     /**

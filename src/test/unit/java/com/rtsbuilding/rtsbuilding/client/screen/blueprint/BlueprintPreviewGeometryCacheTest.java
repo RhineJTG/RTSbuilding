@@ -43,6 +43,21 @@ class BlueprintPreviewGeometryCacheTest {
     }
 
     @Test
+    void unlimitedPreviewIncludesTheWholeCastleAndCanSwitchBackToAnExplicitCap() {
+        var block = new RtsBlueprintBlock(BlockPos.ZERO, null, null);
+        var castle = blueprint(java.util.Collections.nCopies(98_020, block));
+        var cache = new BlueprintPreviewGeometryCache();
+        cache.prepare(castle, 0, 0, 0, 0);
+        var unlimited = cache.preview(BlockPos.ZERO, true);
+        assertEquals(98_020, unlimited.blocks().size());
+        assertFalse(unlimited.truncated());
+        cache.prepare(castle, 0, 0, 0, 20_000);
+        var capped = cache.preview(BlockPos.ZERO, true);
+        assertEquals(20_000, capped.blocks().size());
+        assertTrue(capped.truncated());
+    }
+
+    @Test
     void everyAxisRotationMatchesPointTransformAndContentGrabIgnoresTruncation() {
         List<RtsBlueprintBlock> blocks = List.of(
                 new RtsBlueprintBlock(new BlockPos(-3, 2, 5), null, null, "missing:a"),

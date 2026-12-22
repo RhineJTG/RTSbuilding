@@ -71,7 +71,7 @@ final class BlueprintLibraryUiAdapter {
                     entry.fileName(), entry.name(), entry.format().extension().toUpperCase(Locale.ROOT),
                     entry.sizeText(), entry.blockCount(), stats.percent(),
                     detailed ? BlueprintMaterialInspector.materialSummary(entry, controller, stats) : "",
-                    entry.error(), previewIds));
+                    entry.error(), previewIds, entry.blueprint().name()));
         }
         BlueprintEntry selected = BlueprintPanel.librarySelectedEntry();
         return new BlueprintLibraryUiState(rows, BlueprintPanel.libraryQuery(),

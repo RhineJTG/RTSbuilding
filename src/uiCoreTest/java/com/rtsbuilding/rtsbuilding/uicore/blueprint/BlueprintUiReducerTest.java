@@ -121,6 +121,20 @@ class BlueprintUiReducerTest {
     }
 
     @Test
+    void firstChineseInputReplacesTheCaptureSuggestionAndBackspaceRemovesOneWholeCharacter() {
+        BlueprintUiState ready = state(BlueprintUiState.Mode.CAPTURE_READY, null);
+        BlueprintUiState draft = BlueprintUiReducer.apply(ready,
+                BlueprintUiAction.text(BlueprintUiAction.Type.OPEN_NAME_CAPTURE, "captured_123")).state;
+        assertEquals("captured_123", draft.nameDraft);
+        draft = BlueprintUiReducer.apply(draft, BlueprintUiAction.text(
+                BlueprintUiAction.Type.APPEND_NAME_CHAR, "东门【仓库】\uD840\uDC00")).state;
+        assertEquals("东门【仓库】\uD840\uDC00", draft.nameDraft);
+        draft = BlueprintUiReducer.apply(draft,
+                BlueprintUiAction.simple(BlueprintUiAction.Type.BACKSPACE_NAME)).state;
+        assertEquals("东门【仓库】", draft.nameDraft);
+    }
+
+    @Test
     void clearReturnsToHiddenWithoutLeavingPinnedState() {
         BlueprintUiState pinned = state(BlueprintUiState.Mode.PLACEMENT_PINNED,
                 new BlueprintInt3(1, 2, 3));

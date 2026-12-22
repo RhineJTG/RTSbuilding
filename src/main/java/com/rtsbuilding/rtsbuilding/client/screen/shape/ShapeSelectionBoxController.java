@@ -193,9 +193,9 @@ public final class ShapeSelectionBoxController {
 
     public static RangeDestroySelectionLimiter.Limits currentRangeDestroyLimits() {
         return new RangeDestroySelectionLimiter.Limits(
-                configInt(Config::areaMineMaxWidth, 64),
-                configInt(Config::areaMineMaxHeight, 64),
-                configInt(Config::areaMineMaxDepth, 64),
+                configInt(Config::areaMineMaxWidth, MiningLimits.DEFAULT_SELECTION_AXIS),
+                configInt(Config::areaMineMaxHeight, MiningLimits.DEFAULT_SELECTION_AXIS),
+                configInt(Config::areaMineMaxDepth, MiningLimits.DEFAULT_SELECTION_AXIS),
                 configInt(Config::areaMineMaxVolume, MiningLimits.DEFAULT_VOLUME));
     }
 

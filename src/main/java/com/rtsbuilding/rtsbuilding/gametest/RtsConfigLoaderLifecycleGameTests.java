@@ -49,21 +49,65 @@ public final class RtsConfigLoaderLifecycleGameTests {
                             areaMineMaxDepth = 36
                             areaMineMaxSize = 36
                             areaDestroyMaxTargets = 98304
-                            """, 46656, 80, 36, 36, true, 192),
+                            """, 46656, 80, 36, 36, 64, true, 192),
                     new Fixture("canonical-volume", """
                             [mining]
                             maxSelectionVolume = 50000
                             areaMineMaxWidth = 12
                             areaMineMaxHeight = 13
-                            """, 50000, 64, 64, 64, true, 192),
-                    new Fixture("fresh", "", 46656, 64, 64, 64, true, 192),
+                            """, 50000, 64, 64, 64, 64, true, 192),
+                    new Fixture("fresh", "", 262144, 64, 64, 64, 64, true, 192),
+                    new Fixture("old-defaults", """
+                            [internal]
+                            configRevision = 1
+                            [building]
+                            maxShapeDimension = 32
+                            [mining]
+                            maxSelectionVolume = 46656
+                            maxSelectionSizeX = 64
+                            maxSelectionSizeY = 64
+                            maxSelectionSizeZ = 64
+                            """, 262144, 64, 64, 64, 64, true, 192),
+                    new Fixture("old-cube", """
+                            maxBlueprintBlocks = 20000
+                            [internal]
+                            configRevision = 1
+                            [building]
+                            maxShapeDimension = 32
+                            maxShapeRadius = 32
+                            [mining]
+                            areaMineMaxVolume = 46656
+                            areaMineMaxSize = 36
+                            areaMineMaxWidth = 36
+                            areaMineMaxHeight = 36
+                            areaMineMaxDepth = 36
+                            maxSelectionVolume = 46656
+                            maxSelectionSizeX = 36
+                            maxSelectionSizeY = 36
+                            maxSelectionSizeZ = 36
+                            """, 262144, 64, 64, 64, 64, true, 192),
+                    new Fixture("restored-limits", """
+                            maxBlueprintBlocks = 20000
+                            [internal]
+                            configRevision = 2
+                            [building]
+                            maxShapeDimension = 32
+                            [mining]
+                            maxSelectionVolume = 46656
+                            maxSelectionSizeX = 36
+                            maxSelectionSizeY = 36
+                            maxSelectionSizeZ = 36
+                            """, 46656, 36, 36, 36, 32, true, 192),
                     new Fixture("explicit-world", """
+                            maxBlueprintBlocks = 32000
                             enableSurvivalProgression = false
                             maxActionRadiusBlocks = 256
+                            [building]
+                            maxShapeDimension = 48
                             [mining]
                             maxSelectionVolume = 60000
                             maxSelectionSizeX = 96
-                            """, 60000, 96, 64, 64, false, 256));
+                            """, 60000, 96, 64, 64, 48, false, 256));
             for (Fixture fixture : fixtures) {
                 unload(active);
                 active = null;
@@ -85,6 +129,12 @@ public final class RtsConfigLoaderLifecycleGameTests {
                         fixture.name() + ": 迁移后的轴长必须真正落盘");
                 helper.assertTrue(persisted.getInt(List.of("mining", "maxSelectionVolume")) == fixture.volume(),
                         fixture.name() + ": 迁移后的体积必须真正落盘");
+                helper.assertTrue(persisted.getInt(List.of("building", "maxShapeDimension")) == fixture.dimension(),
+                        fixture.name() + ": 迁移后的建造尺寸必须真正落盘");
+                helper.assertTrue(persisted.getInt(List.of("internal", "configRevision")) == 2,
+                        fixture.name() + ": 迁移版本必须真正落盘");
+                helper.assertTrue(persisted.getInt("maxBlueprintBlocks") == fixture.blueprintLimit(),
+                        fixture.name() + ": 蓝图上限必须正确迁移并写回");
                 Config.SERVER_SPEC.save();
                 Config.consumePendingLegacyServerMigration();
                 assertValues(helper, fixture);
@@ -106,6 +156,8 @@ public final class RtsConfigLoaderLifecycleGameTests {
         helper.assertTrue(values.maxSelectionSizeX() == fixture.x(), fixture.name() + ": X");
         helper.assertTrue(values.maxSelectionSizeY() == fixture.y(), fixture.name() + ": Y");
         helper.assertTrue(values.maxSelectionSizeZ() == fixture.z(), fixture.name() + ": Z");
+        helper.assertTrue(values.maxBlueprintBlocks() == fixture.blueprintLimit(), fixture.name() + ": blueprint limit");
+        helper.assertTrue(values.maxShapeDimension() == fixture.dimension(), fixture.name() + ": build dimension");
         helper.assertTrue(values.enableSurvivalProgression() == fixture.progression(),
                 fixture.name() + ": SERVER 原文优先于旧 COMMON");
         helper.assertTrue(values.maxActionRadiusBlocks() == fixture.radius(), fixture.name() + ": radius");
@@ -116,6 +168,13 @@ public final class RtsConfigLoaderLifecycleGameTests {
     }
 
     private record Fixture(String name, String raw, int volume, int x, int y, int z,
-                           boolean progression, int radius) {
+                           int dimension, boolean progression, int radius) {
+        int blueprintLimit() {
+            return switch (name) {
+                case "restored-limits" -> 20_000;
+                case "explicit-world" -> 32_000;
+                default -> 0;
+            };
+        }
     }
 }

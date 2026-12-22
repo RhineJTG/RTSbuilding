@@ -6,6 +6,7 @@ import com.rtsbuilding.rtsbuilding.client.plugin.RtsClientPluginCatalog;
 import com.rtsbuilding.rtsbuilding.client.record.AreaMineBounds;
 import com.rtsbuilding.rtsbuilding.client.screen.ultimine.AreaMineShape;
 import com.rtsbuilding.rtsbuilding.Config;
+import com.rtsbuilding.rtsbuilding.common.mining.MiningLimits;
 import com.rtsbuilding.rtsbuilding.common.shape.model.AreaShape;
 import com.rtsbuilding.rtsbuilding.common.shape.model.ShapeFillMode;
 import com.rtsbuilding.rtsbuilding.common.destruction.RtsConvenienceDestroyMode;
@@ -45,7 +46,7 @@ public final class MiningOperationService {
     public static final int AREA_MINE_PHASE_NEED_HEIGHT = 2;
     /** 仅为旧调用点保留的常量；实际范围由服务端同步的轴与体积上限控制。 */
     @Deprecated
-    public static final int AREA_MINE_MAX_SIZE = 64;
+    public static final int AREA_MINE_MAX_SIZE = MiningLimits.DEFAULT_SELECTION_AXIS;
 
     // =========================================================================
     //  Mining state fields
@@ -288,7 +289,7 @@ public final class MiningOperationService {
         int maxHeight = configInt(Config::areaMineMaxHeight, AREA_MINE_MAX_SIZE);
         int maxDepth = configInt(Config::areaMineMaxDepth, AREA_MINE_MAX_SIZE);
         int maxVolume = configInt(Config::areaMineMaxVolume,
-                com.rtsbuilding.rtsbuilding.common.mining.MiningLimits.DEFAULT_VOLUME);
+                MiningLimits.DEFAULT_VOLUME);
 
         long dx = Math.min(Math.abs((long) pointB.getX() - pointA.getX()), (long) maxWidth - 1L);
         int minX = pointB.getX() >= pointA.getX() ? pointA.getX() : safeAdd(pointA.getX(), -dx);

@@ -28,7 +28,6 @@ public final class BlueprintBlobCodec {
     /** NbtAccounter 统计解码对象开销；需为我们自己的 128 MiB 逻辑内容上限留出余量。 */
     public static final long MAX_DECODE_ACCOUNTING_BYTES = 256L * 1024L * 1024L;
     public static final int MAX_NBT_NODES = 2_000_000;
-    public static final int MAX_BLOCKS = 1_000_000;
     private static final String HASH_DOMAIN = "RTSBuilding/blueprint-blob";
     private static final int HASH_VERSION = 1;
     private static final String KIND = "blueprint";
@@ -166,7 +165,7 @@ public final class BlueprintBlobCodec {
         Objects.requireNonNull(assetId, "assetId");
         Objects.requireNonNull(taskId, "taskId");
         Objects.requireNonNull(structure, "structure");
-        if (blockCount <= 0 || blockCount > MAX_BLOCKS) {
+        if (blockCount <= 0) {
             throw new BlobCodecException("蓝图 blob 方块数越界");
         }
         NbtStringLimits.requireWritable(name, "blob name");

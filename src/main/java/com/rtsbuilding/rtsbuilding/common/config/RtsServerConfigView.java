@@ -90,9 +90,10 @@ public record RtsServerConfigView(
     public static RtsServerConfigView defaults() {
         return new RtsServerConfigView(
                 0, false, false,
-                false, false, 128, true, 20_000,
-                MiningLimits.DEFAULT_VOLUME, 64, 64, 64, MiningLimits.DEFAULT_CHAIN_LIMIT, 32, "UNLIMITED",
-                MiningLimits.DEFAULT_TREE_BLOCKS, 34, 20, 32, 32, 1_024, 512, 32, 16,
+                false, false, 128, true, 0,
+                MiningLimits.DEFAULT_VOLUME, MiningLimits.DEFAULT_SELECTION_AXIS, MiningLimits.DEFAULT_SELECTION_AXIS,
+                MiningLimits.DEFAULT_SELECTION_AXIS, MiningLimits.DEFAULT_CHAIN_LIMIT, 32, "UNLIMITED",
+                MiningLimits.DEFAULT_TREE_BLOCKS, 34, 20, MiningLimits.DEFAULT_SELECTION_AXIS, 32, 1_024, 512, 32, 16,
                 262_144, 64, 64, 64, 200, 2.0D, 8, 3, 600,
                 24, 48, 16, 2, 4_096, 64, 4, 256, 32, 8_000_000L,
                 90, 180, 256, 10, 10, 1_024, 2_048, 2_048);

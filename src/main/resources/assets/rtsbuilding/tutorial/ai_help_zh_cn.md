@@ -72,7 +72,7 @@
 
 直线、方形、圆和球体使用 A/B 点；直线和圆支持水平或垂直方向。墙、圆柱和立方体还需要确定高度。“高级”可为墙、圆柱、球体和立方体提供三维框与方向箭头。“连接”会为斜向直线或墙补齐拐角，使路径保持面相邻。
 
-普通形状的两个上限彼此独立：`maxShapeDimension` 只控制直线/矩形各轴和圆柱高度，`maxShapeRadius` 只控制圆/圆柱底面和球体半径。默认值仍为 `32` / `32`，两者都接受 `1`–`Integer.MAX_VALUE`。每次生成仍统一受 `262144` 个不重复目标的真实容量约束；因此空心或骨架形状即使包围盒较大也可能合法，实心计划超过容量时会明确显示“过大”并禁止确认。预览、材料数量和确认提交消费同一份完整计划。范围破坏继续同时使用配置的 X/Y/Z 轴上限和包围盒体积检查。
+普通形状的两个上限彼此独立：`maxShapeDimension` 只控制直线/矩形各轴和圆柱高度，`maxShapeRadius` 只控制圆/圆柱底面和球体半径。默认值为 `64` / `32`，两者都接受 `1`–`Integer.MAX_VALUE`。每次生成仍统一受 `262144` 个不重复目标的真实容量约束；因此空心或骨架形状即使包围盒较大也可能合法，实心计划超过容量时会明确显示“过大”并禁止确认。预览、材料数量和确认提交消费同一份完整计划。范围破坏继续同时使用配置的 X/Y/Z 轴上限和包围盒体积检查。
 
 “连锁”位于范围破坏中。左键目标方块后，它会寻找相连的同类方块；面板中的上限控制最多处理数量。开启生存平衡时，连锁由“连锁破坏插件”独立解锁。泥土、雪、沙子等软方块不需要采掘等级插件；石头及以上方块仍需对应等级插件和可用的真实工具。范围建造和范围破坏的线框、方块虚影与动画可在设置中分别开关。
 
@@ -516,13 +516,13 @@ UI Core 状态快照可能在 `BuilderScreen` 构造期间生成。此时 Screen
 | 配置键 | 默认值（允许范围） | 作用 |
 |---|---:|---|
 | `enableSurvivalProgression` / `shareSurvivalProgressionWithTeams` | `false` / `false` | 生存插件/家园/会话范围门；后者共享队伍家园和插件。 |
-| `maxActionRadiusBlocks` / `enableBlueprints` / `maxBlueprintBlocks` | `128`（48–512） / `true` / `20000`（1–200000） | 最终操作半径、蓝图开关、单蓝图非空气方块上限。 |
-| `mining.maxSelectionVolume` | `46656`（1–262144） | 范围选区唯一体积上限（宽×高×深）。 |
+| `maxActionRadiusBlocks` / `enableBlueprints` / `maxBlueprintBlocks` | `128`（48–512） / `true` / `0`（0–`Integer.MAX_VALUE`） | 最终操作半径、蓝图开关、单蓝图非空气方块上限。0 表示不限制方块数。旧版默认 20000 自动迁移为 0，其他自定义值保留。上传文件仍限 2 MiB，解压和存储另有独立预算。 |
+| `mining.maxSelectionVolume` | `262144`（1–262144） | 范围选区唯一体积上限（宽×高×深）。 |
 | `mining.maxSelectionSizeX` / `mining.maxSelectionSizeY` / `mining.maxSelectionSizeZ` | `64` / `64` / `64`（各 1–`Integer.MAX_VALUE`） | 三个独立轴上限；体积和每个轴都必须通过。 |
 | `mining.ultimineMaxBlocks` / `mining.ultimineBlocksPerTick` | `256`（1–4096） / `32`（正整数） | 连锁目标总数、每个挖掘切片的处理数。 |
 | `mining.maxTreeBlocks` / `mining.areaMineMaxHarvestTier` | `8192`（1–262144） / `UNLIMITED` | 一键砍树连接方块上限；相连树木超过上限时整组拒绝，不截断。 |
 | `progression.homeSelectionRadiusBlocks` / `progression.homeRelocationCooldownDays` | `34`（1–`Integer.MAX_VALUE`） / `20`（0–`Integer.MAX_VALUE`） | RTS 家园选择半径、迁移冷却天数；0 关闭冷却。 |
-| `building.maxShapeDimension` / `building.maxShapeRadius` | `32` / `32`（各 1–`Integer.MAX_VALUE`） | 独立的直线/矩形/圆柱高度尺寸上限，以及圆/圆柱/球体半径上限。 |
+| `building.maxShapeDimension` / `building.maxShapeRadius` | `64` / `32`（各 1–`Integer.MAX_VALUE`） | 独立的直线/矩形/圆柱高度尺寸上限，以及圆/圆柱/球体半径上限。 |
 | `smartFill.maxBlocks` / `smartFill.defaultBlocks` | `1024` / `512`（各 1–8192，默认不得大于最大） | Smart Fill 方块数上限与默认值。 |
 | `smartFill.maxDiameter` / `smartFill.defaultDiameter` | `32` / `16`（各 3–256，默认不得大于最大） | Smart Fill 检测直径上限与默认值。 |
 | `storage.maxBatchBindingSelectionVolume` | `262144`（1–262144） | 批量绑定选区体积上限。 |
@@ -536,7 +536,9 @@ UI Core 状态快照可能在 `BuilderScreen` 构造期间生成。此时 Screen
 
 ### 旧键迁移规则（不要当作当前限制）
 
-`mining.areaMineMaxSize`、`mining.areaMineMaxVolume`、`mining.areaMineMaxWidth`、`mining.areaMineMaxHeight`、`mining.areaMineMaxDepth` 和 `mining.areaDestroyMaxTargets` 的默认值是 `0` 哨兵，仅用于第一次迁移。新安装使用体积 `46656` 与三个轴 `64/64/64`；旧文件中的正轴值逐轴保留，缺失轴回退旧 size 或新默认 64；旧正体积优先于旧轴，旧 targets 只在没有其他线索时提供体积。若文件已经只有 `mining.maxSelectionVolume` 而没有轴，体积保留、三个轴新增为 64；canonical 轴键逐个优先。迁移写入后重复加载应保持不变。
+`mining.areaMineMaxSize`、`mining.areaMineMaxVolume`、`mining.areaMineMaxWidth`、`mining.areaMineMaxHeight`、`mining.areaMineMaxDepth` 和 `mining.areaDestroyMaxTargets` 的默认值是 `0` 哨兵，仅用于第一次迁移。新世界默认允许完整的 `64 × 64 × 64` 选区。现用体积键和各轴键优先。有现用体积键时，缺失的轴补为 64。迁移旧挖掘配置时，缺失的轴依次参考旧轴、旧尺寸和旧默认值。仅在没有其他挖掘限制时，才用旧目标数作为体积。
+
+世界首次升级到配置版本 2 时，旧建造边长 32 调整为 64。若旧体积为 `46656`，且三轴均为 36 或均为 64，体积会调整为 `262144`，三轴均调整为 64。没有体积和目标数的旧 36 格立方体也按此升级。其他组合保持原值。若要保留与旧默认值完全相同的限制，请在升级后重新设置。
 
 ## 现象到检查点
 
@@ -601,7 +603,7 @@ UI Core 状态快照可能在 `BuilderScreen` 构造期间生成。此时 Screen
 
 ### 配置迁移与双版本证据边界
 
-新安装的范围限制是体积 `46656`、轴 `64/64/64`；旧正轴逐轴保留，只有 canonical volume 的旧过渡文件补齐 64 轴，旧键不会继续作为当前 UI 限制。真实物品提取、耐久/NBT/能力变化和 remainder 必须在服务端保留原 `ItemStack`，菜单切换只改变显示来源，不改变后台来源。下方版本段只说明 loader/API 目录差异；本附录中的语义和排障步骤需要分别在 NeoForge 1.21.1 与 Forge 1.20.1 实机验证，当前文本不声称已运行。
+新世界的范围限制默认为体积 `262144`、轴 `64/64/64`。迁移后可通过现用体积键和各轴键为世界设置自定义上限。真实物品提取、耐久/NBT/能力变化和 remainder 必须在服务端保留原 `ItemStack`，菜单切换只改变显示来源，不改变后台来源。下方版本段只说明 loader/API 目录差异；本附录中的语义和排障步骤需要分别在 NeoForge 1.21.1 与 Forge 1.20.1 实机验证，当前文本不声称已运行。
 
 ## 版本技术附录：NeoForge 1.21.1
 

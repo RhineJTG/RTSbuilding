@@ -68,9 +68,7 @@ public final class BlueprintDialogState<T> {
         if (!isNameOpen()) {
             return;
         }
-        String safe = value == null ? "" : value;
-        this.nameValue = safe.substring(
-                0, Math.min(MAX_NAME_LENGTH, safe.length()));
+        this.nameValue = safe(value);
         this.replaceOnFirstInput = false;
     }
 
@@ -78,7 +76,7 @@ public final class BlueprintDialogState<T> {
         this.nameMode = NameMode.CAPTURE_SAVE;
         this.nameValue = safe(initialValue);
         this.nameEntry = null;
-        this.replaceOnFirstInput = false;
+        this.replaceOnFirstInput = true;
         this.captureBlockCount = Math.max(0L, blockCount);
         closeMaterial();
     }
@@ -125,8 +123,7 @@ public final class BlueprintDialogState<T> {
     }
 
     private static String safe(String value) {
-        String safe = value == null ? "" : value;
-        return safe.substring(0, Math.min(MAX_NAME_LENGTH, safe.length()));
+        return BlueprintTextInput.singleLine(value, MAX_NAME_LENGTH);
     }
 
     public enum NameMode {

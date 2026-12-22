@@ -98,7 +98,7 @@ public final class BuilderScreenConstants {
     /** Shape wheel slot size */
     public static final int SHAPE_WHEEL_SLOT = 22;
     /** Shape maximum dimension */
-    public static final int SHAPE_MAX_DIMENSION = 32;
+    public static final int SHAPE_MAX_DIMENSION = MiningLimits.DEFAULT_SELECTION_AXIS;
     /** Shape maximum offset */
     public static final int SHAPE_MAX_OFFSET = SHAPE_MAX_DIMENSION - 1;
     /** Shape maximum radius */

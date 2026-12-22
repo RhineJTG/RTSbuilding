@@ -55,7 +55,7 @@ public final class RtsServerConfigValidator {
             return "default storage page size exceeds max";
         }
         if (candidate.maxActionRadiusBlocks() < 48 || candidate.maxActionRadiusBlocks() > 512
-                || candidate.maxBlueprintBlocks() < 1 || candidate.maxBlueprintBlocks() > 200_000
+                || candidate.maxBlueprintBlocks() < 0
                 || candidate.ultimineMaxBlocks() < 1 || candidate.ultimineMaxBlocks() > MiningLimits.MAX_CHAIN_LIMIT
                 || candidate.maxTreeBlocks() < 1 || candidate.maxTreeBlocks() > MiningLimits.MAX_TREE_BLOCKS
                 || candidate.homeSelectionRadiusBlocks() < 1
@@ -182,8 +182,9 @@ public final class RtsServerConfigValidator {
 
     private static boolean validValue(RtsServerConfigChange change) {
         if (change.value() instanceof RtsServerConfigChange.IntValue value) {
-            return value.value() > 0 || (change.key() == RtsServerConfigChange.Key.HOME_RELOCATION_COOLDOWN_DAYS
-                    && value.value() == 0);
+            return value.value() > 0 || (value.value() == 0
+                    && (change.key() == RtsServerConfigChange.Key.HOME_RELOCATION_COOLDOWN_DAYS
+                    || change.key() == RtsServerConfigChange.Key.MAX_BLUEPRINT_BLOCKS));
         }
         if (change.value() instanceof RtsServerConfigChange.LongValue value) {
             return value.value() > 0L;

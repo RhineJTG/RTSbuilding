@@ -7,6 +7,7 @@ import java.util.Locale;
 
 /** 底部“蓝图空间”的列表、搜索、选中、捕获锁定和状态行快照。 */
 public final class BlueprintLibraryUiState {
+    public static final int MAX_QUERY_LENGTH = 96;
     public final List<BlueprintLibraryUiEntry> entries;
     public final String query;
     public final boolean searchFocused;
@@ -23,7 +24,7 @@ public final class BlueprintLibraryUiState {
                                    String status, int statusColor) {
         this.entries = Collections.unmodifiableList(new ArrayList<BlueprintLibraryUiEntry>(
                 entries == null ? Collections.<BlueprintLibraryUiEntry>emptyList() : entries));
-        this.query = safe(query);
+        this.query = BlueprintTextInput.singleLine(query, MAX_QUERY_LENGTH);
         this.searchFocused = searchFocused;
         this.scrollRows = Math.max(0, scrollRows);
         this.selectedFileName = safe(selectedFileName);
@@ -34,12 +35,13 @@ public final class BlueprintLibraryUiState {
     }
 
     public List<BlueprintLibraryUiEntry> filteredEntries() {
-        String normalized = query.trim().toLowerCase(Locale.ROOT);
+        String normalized = query.replace('\u3000', ' ').trim().toLowerCase(Locale.ROOT);
         if (normalized.isEmpty()) return entries;
         List<BlueprintLibraryUiEntry> filtered = new ArrayList<BlueprintLibraryUiEntry>();
         for (BlueprintLibraryUiEntry entry : entries) {
             if (entry.name.toLowerCase(Locale.ROOT).contains(normalized)
                     || entry.fileName.toLowerCase(Locale.ROOT).contains(normalized)
+                    || entry.embeddedName.toLowerCase(Locale.ROOT).contains(normalized)
                     || entry.format.toLowerCase(Locale.ROOT).contains(normalized)) {
                 filtered.add(entry);
             }

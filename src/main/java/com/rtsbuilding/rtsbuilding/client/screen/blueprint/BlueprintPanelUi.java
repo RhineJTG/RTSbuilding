@@ -1,5 +1,6 @@
 package com.rtsbuilding.rtsbuilding.client.screen.blueprint;
 
+import com.rtsbuilding.rtsbuilding.client.util.RtsClientUiUtil;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 
@@ -35,15 +36,6 @@ final class BlueprintPanelUi {
      * character count.</p>
      */
     static String trim(Font font, String text, int maxWidth) {
-        if (font == null || text == null || font.width(text) <= maxWidth) {
-            return text == null ? "" : text;
-        }
-        String ellipsis = "...";
-        int limit = Math.max(0, maxWidth - font.width(ellipsis));
-        int cut = text.length();
-        while (cut > 0 && font.width(text.substring(0, cut)) > limit) {
-            cut--;
-        }
-        return text.substring(0, cut) + ellipsis;
+        return RtsClientUiUtil.trimToWidth(font, text, maxWidth);
     }
 }

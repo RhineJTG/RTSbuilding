@@ -79,7 +79,7 @@ public final class BlueprintUiReducer {
                 break;
             case OPEN_NAME_CAPTURE:
                 if (state.mode == BlueprintUiState.Mode.CAPTURE_READY) {
-                    next = state.openNameWindow(true, action.text, false);
+                    next = state.openNameWindow(true, action.text, true);
                 }
                 break;
             case OPEN_NAME_RENAME:

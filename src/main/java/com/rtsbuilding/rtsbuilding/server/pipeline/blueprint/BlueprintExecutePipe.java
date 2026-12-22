@@ -9,7 +9,9 @@ import com.rtsbuilding.rtsbuilding.server.pipeline.context.BlueprintContext;
 import com.rtsbuilding.rtsbuilding.server.pipeline.core.PipelineContext;
 import com.rtsbuilding.rtsbuilding.server.pipeline.core.PipelinePipe;
 import com.rtsbuilding.rtsbuilding.server.pipeline.core.PipelineResult;
+import com.rtsbuilding.rtsbuilding.server.task.DurableBlueprintTaskBridge;
 import com.rtsbuilding.rtsbuilding.server.task.RtsTaskEngine;
+import com.rtsbuilding.rtsbuilding.server.task.persistence.TaskCodec;
 import net.minecraft.core.BlockPos;
 
 /**
@@ -35,7 +37,7 @@ public final class BlueprintExecutePipe implements PipelinePipe<PipelineContext>
             return PipelineResult.failure("Blueprint is empty");
         }
         int maxBlocks = Config.maxBlueprintBlocks();
-        if (blueprint.blockCount() > maxBlocks) {
+        if (maxBlocks > 0 && blueprint.blockCount() > maxBlocks) {
             send(bctx, S2CBlueprintStatusPayload.ERROR,
                     "screen.rtsbuilding.blueprints.status.too_many_blocks",
                     blueprint.blockCount() + "/" + maxBlocks);
@@ -61,9 +63,16 @@ public final class BlueprintExecutePipe implements PipelinePipe<PipelineContext>
         bctx.setSkippedBlocked(0);
         bctx.setPreparing(true);
 
-        var outcome = RtsTaskEngine.INSTANCE.queueDurableBlueprint(bctx);
-        if (outcome == com.rtsbuilding.rtsbuilding.server.task.DurableBlueprintTaskBridge.QueueResult.QUEUE_FULL
-                || outcome == com.rtsbuilding.rtsbuilding.server.task.DurableBlueprintTaskBridge.QueueResult.MEMORY_BUDGET_FULL) {
+        DurableBlueprintTaskBridge.QueueResult outcome;
+        try {
+            outcome = RtsTaskEngine.INSTANCE.queueDurableBlueprint(bctx);
+        } catch (TaskCodec.TaskCodecException oversized) {
+            send(bctx, S2CBlueprintStatusPayload.ERROR,
+                    "screen.rtsbuilding.blueprints.status.storage_too_large", "");
+            return PipelineResult.failure(oversized.getMessage());
+        }
+        if (outcome == DurableBlueprintTaskBridge.QueueResult.QUEUE_FULL
+                || outcome == DurableBlueprintTaskBridge.QueueResult.MEMORY_BUDGET_FULL) {
             send(bctx, S2CBlueprintStatusPayload.ERROR,
                     "screen.rtsbuilding.blueprints.status.admission_busy", "");
             return PipelineResult.failure("Durable blueprint admission queue full");
@@ -75,6 +84,6 @@ public final class BlueprintExecutePipe implements PipelinePipe<PipelineContext>
     }
 
     private static void send(BlueprintContext context, byte status, String key, String detail) {
-        BlueprintNetworkHandlers.send(context.player(), status, key, detail);
+        context.setData(BlueprintNetworkHandlers.ADMISSION_STATUS, new S2CBlueprintStatusPayload(status, key, detail));
     }
 }

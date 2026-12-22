@@ -206,17 +206,15 @@ final class BlueprintLibraryPanelRenderer {
                         ? "screen.rtsbuilding.blueprints.capture_active_short"
                         : "screen.rtsbuilding.blueprints.capture_short"));
 
-        String searchLabel = state.query.isEmpty()
-                && !state.searchFocused
-                ? text("screen.rtsbuilding.blueprints.search")
-                : state.query + (state.searchFocused
-                        && (net.minecraft.Util.getMillis() / 500L) % 2L == 0L
-                        ? "_"
-                        : "");
+        int searchWidth = top.searchW - BlueprintLibraryLayout.SEARCH_TEXT_INSET * 2;
+        String searchLabel = state.searchFocused
+                ? font.plainSubstrByWidth(state.query, searchWidth - font.width("_"), true)
+                        + ((net.minecraft.Util.getMillis() / 500L) % 2L == 0L ? "_" : "")
+                : trim(font, state.query.isEmpty() ? text("screen.rtsbuilding.blueprints.search")
+                        : state.query, searchWidth);
         graphics.drawString(
                 font,
-                trim(font, searchLabel,
-                        top.searchW - BlueprintLibraryLayout.SEARCH_TEXT_INSET * 2),
+                searchLabel,
                 top.searchX + BlueprintLibraryLayout.SEARCH_TEXT_INSET,
                 geometry.y + BlueprintLibraryLayout.SEARCH_TEXT_TOP,
                 state.query.isEmpty() && !state.searchFocused

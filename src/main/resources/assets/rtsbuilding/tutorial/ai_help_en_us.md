@@ -72,7 +72,7 @@ Open Quick Build, choose Range Build or Range Destroy, then choose a shape and f
 
 Lines, squares, circles, and balls use A/B points. Lines and circles can be horizontal or vertical. Walls, cylinders, and boxes also need height. Advanced mode gives walls, cylinders, balls, and boxes a 3D box with direction handles. Connected mode fills diagonal corners so line and wall paths remain face-connected.
 
-Normal shape limits are independent: `maxShapeDimension` applies to rectilinear axes and cylinder height, while `maxShapeRadius` applies to circle/cylinder footprints and ball radius. The defaults are `32` / `32`, and both accept `1`–`Integer.MAX_VALUE`. Every generated plan still has one real capacity of `262144` unique targets. A hollow or skeleton shape may therefore remain valid even when its bounding box is larger; a full plan over that capacity is shown as too large and cannot be confirmed. Preview, material count, and confirmation consume the same complete plan. Range Destroy keeps its configured X/Y/Z and bounding-volume checks.
+Normal shape limits are independent: `maxShapeDimension` applies to rectilinear axes and cylinder height, while `maxShapeRadius` applies to circle/cylinder footprints and ball radius. The defaults are `64` / `32`, and both accept `1`–`Integer.MAX_VALUE`. Every generated plan still has one real capacity of `262144` unique targets. A hollow or skeleton shape may therefore remain valid even when its bounding box is larger; a full plan over that capacity is shown as too large and cannot be confirmed. Preview, material count, and confirmation consume the same complete plan. Range Destroy keeps its configured X/Y/Z and bounding-volume checks.
 
 Chain is a Range Destroy shape. Left click the starting block to find connected blocks of the same type. The Limit control caps the block count. With Survival Balance enabled, Chain is unlocked independently by the Chain Break Plugin. Soft blocks such as dirt, snow, and sand need no harvest-tier plugin; stone and harder blocks still require the matching tier plugin and a usable real tool. Placement and destruction wireframes, ghosts, and animations can be toggled separately in Settings.
 
@@ -508,13 +508,13 @@ First distinguish ownership. “Mods → RTSBuilding → Config” edits the loc
 | Key | Default (range) | Effect |
 |---|---:|---|
 | `enableSurvivalProgression` / `shareSurvivalProgressionWithTeams` | `false` / `false` | Survival plugins/home/session gates; the second shares home/plugins with a team. |
-| `maxActionRadiusBlocks` / `enableBlueprints` / `maxBlueprintBlocks` | `128` (48–512) / `true` / `20000` (1–200000) | Final action-radius ceiling, blueprint switch, and non-air blocks per blueprint. |
-| `mining.maxSelectionVolume` | `46656` (1–262144) | The only selection volume ceiling (width × height × depth). |
+| `maxActionRadiusBlocks` / `enableBlueprints` / `maxBlueprintBlocks` | `128` (48–512) / `true` / `0` (0–`Integer.MAX_VALUE`) | Final action radius, blueprint switch and non-air block limit. Zero removes the block count limit. Upgrades change the previous default of 20000 to 0 and retain other custom values. The 2 MiB upload limit and separate decode and storage budgets still apply. |
+| `mining.maxSelectionVolume` | `262144` (1–262144) | The only selection volume ceiling (width × height × depth). |
 | `mining.maxSelectionSizeX` / `mining.maxSelectionSizeY` / `mining.maxSelectionSizeZ` | `64` / `64` / `64` (each 1–`Integer.MAX_VALUE`) | Independent axis ceilings; every axis and the volume must pass. |
 | `mining.ultimineMaxBlocks` / `mining.ultimineBlocksPerTick` | `256` (1–4096) / `32` (positive integer) | Chain target total and per-slice processing count. |
 | `mining.maxTreeBlocks` / `mining.areaMineMaxHarvestTier` | `8192` (1–262144) / `UNLIMITED` | Connected tree limit and area-mining harvest-tier ceiling; an oversized connected group is rejected as a whole. |
 | `progression.homeSelectionRadiusBlocks` / `progression.homeRelocationCooldownDays` | `34` (1–`Integer.MAX_VALUE`) / `20` (0–`Integer.MAX_VALUE`) | Home selection radius and relocation cooldown; zero disables the cooldown. |
-| `building.maxShapeDimension` / `building.maxShapeRadius` | `32` / `32` (each 1–`Integer.MAX_VALUE`) | Independent rectilinear/cylinder-height dimension and circle/cylinder/ball radius ceilings. |
+| `building.maxShapeDimension` / `building.maxShapeRadius` | `64` / `32` (each 1–`Integer.MAX_VALUE`) | Independent rectilinear/cylinder-height dimension and circle/cylinder/ball radius ceilings. |
 | `smartFill.maxBlocks` / `smartFill.defaultBlocks` | `1024` / `512` (each 1–8192; default ≤ maximum) | Smart Fill block maximum and default. |
 | `smartFill.maxDiameter` / `smartFill.defaultDiameter` | `32` / `16` (each 3–256; default ≤ maximum) | Smart Fill detection diameter maximum and default. |
 | `storage.maxBatchBindingSelectionVolume` | `262144` (1–262144) | Batch storage-binding selection volume. |
@@ -528,7 +528,9 @@ These SERVER keys are file-oriented and may not be ordinary in-game controls: `f
 
 ### Legacy migration keys (not current limits)
 
-`mining.areaMineMaxSize`, `mining.areaMineMaxVolume`, `mining.areaMineMaxWidth`, `mining.areaMineMaxHeight`, `mining.areaMineMaxDepth`, and `mining.areaDestroyMaxTargets` default to `0` sentinels and are read only during the first migration. A fresh install uses volume `46656` with independent axes `64/64/64`. Positive old axes are preserved independently; a missing axis falls back to the old size or new default 64. A positive old volume wins over old axes, and old targets provide volume only when no other clue exists. If a file contains only canonical `mining.maxSelectionVolume`, that volume is kept and missing axes become 64; canonical axes win one by one. The canonical write is idempotent.
+`mining.areaMineMaxSize`, `mining.areaMineMaxVolume`, `mining.areaMineMaxWidth`, `mining.areaMineMaxHeight`, `mining.areaMineMaxDepth`, and `mining.areaDestroyMaxTargets` default to `0` sentinels and are read only during the first migration. New worlds allow a full `64 × 64 × 64` selection. The current volume and axis keys take precedence. A missing axis uses 64 if a current volume exists, or the legacy axis, size or default when migrating old mining settings. The old target count supplies a volume only when no other mining limits exist.
+
+When a world first upgrades to configuration revision 2, the old building dimension of 32 becomes 64. The old volume of `46656` with all three axes at 36 or all three at 64 becomes `262144` with all three axes at 64. The same upgrade applies to old 36-block cubes that have no volume or target count. Other combinations stay in effect. To keep an exact old default, set it again after the upgrade.
 
 ## Symptom-to-checkpoint table
 
@@ -593,7 +595,7 @@ Blueprint scans, parsing, and capture saves can run asynchronously. Each load ca
 
 ### Migration and evidence boundary
 
-A fresh range limit is volume `46656` with independent axes `64/64/64`. Positive legacy axes are preserved independently; a legacy file containing only canonical volume gains 64 axes, and old keys are not current UI limits. Server extraction must retain the real `ItemStack`, including capability/NBT/durability changes and remainders. Switching menus changes display semantics only, not the background source. The version sections below describe loader/API directory differences; these semantics still need separate NeoForge 1.21.1 and Forge 1.20.1 in-game verification, and this text does not claim that runtime verification was performed.
+The default range volume is `262144` with independent axes `64/64/64`. After migration, use the current volume and axis settings to customize a world. Server extraction must retain the real `ItemStack`, including capability/NBT/durability changes and remainders. Switching menus changes display semantics only, not the background source. The version sections below describe loader/API directory differences; these semantics still need separate NeoForge 1.21.1 and Forge 1.20.1 in-game verification, and this text does not claim that runtime verification was performed.
 
 ## Version-specific technical appendix: NeoForge 1.21.1
 

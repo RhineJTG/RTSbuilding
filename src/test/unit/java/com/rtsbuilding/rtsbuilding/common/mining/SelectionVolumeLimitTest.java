@@ -15,8 +15,12 @@ class SelectionVolumeLimitTest {
     }
 
     @Test
-    void defaultVolumeRejectsFullSixtyFourCube() {
-        assertFalse(DEFAULT.fits(64, 64, 64));
+    void defaultVolumeAllowsFullSixtyFourCubeAndRejectsLongerAxes() {
+        assertTrue(DEFAULT.fits(64, 64, 64));
+        assertFalse(DEFAULT.fits(65, 1, 1));
+        assertFalse(DEFAULT.fits(1, 65, 1));
+        assertFalse(DEFAULT.fits(1, 1, 65));
+        assertFalse(new SelectionVolumeLimit(46_656, 64, 64, 64).fits(64, 64, 64));
     }
 
     @Test

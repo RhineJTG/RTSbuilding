@@ -22,7 +22,7 @@ class RtsNeoForgeServerConfigSpecAdapterTest {
     @Test
     void capturesLegacyTomlBeforeCorrectionAndEveryLaterLoad() throws IOException {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
-        builder.defineInRange("mining.maxSelectionVolume", 46_656, 1, 262_144);
+        builder.defineInRange("mining.maxSelectionVolume", 262_144, 1, 262_144);
         builder.defineInRange("mining.maxSelectionSizeX", 64, 1, Integer.MAX_VALUE);
         builder.defineInRange("mining.maxSelectionSizeY", 64, 1, Integer.MAX_VALUE);
         builder.defineInRange("mining.maxSelectionSizeZ", 64, 1, Integer.MAX_VALUE);
@@ -63,11 +63,11 @@ class RtsNeoForgeServerConfigSpecAdapterTest {
         assertEquals(3, captured.size());
         MiningSelectionConfigMigration.Result freshValues = MiningSelectionConfigMigration.resolve(
                 MiningSelectionConfigMigration.Source.fromRawToml(captured.get(2).contents()));
-        assertEquals(46_656, freshValues.volume());
+        assertEquals(262_144, freshValues.volume());
         assertEquals(64, freshValues.sizeX());
         assertEquals(64, freshValues.sizeY());
         assertEquals(64, freshValues.sizeZ());
-        assertEquals(46_656, fresh.getInt(List.of("mining", "maxSelectionVolume")));
+        assertEquals(262_144, fresh.getInt(List.of("mining", "maxSelectionVolume")));
         assertEquals(64, fresh.getInt(List.of("mining", "maxSelectionSizeX")));
         assertEquals(64, fresh.getInt(List.of("mining", "maxSelectionSizeY")));
         assertEquals(64, fresh.getInt(List.of("mining", "maxSelectionSizeZ")));

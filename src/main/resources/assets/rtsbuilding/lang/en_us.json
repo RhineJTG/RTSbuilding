@@ -469,7 +469,7 @@
   "rtsbuilding.configuration.enableBlueprints": "Blueprint system",
   "rtsbuilding.configuration.enableBlueprints.tooltip": "Enables the blueprint library tab, local blueprint upload, and server-side blueprint placement.",
   "rtsbuilding.configuration.maxBlueprintBlocks": "Blueprint max blocks",
-  "rtsbuilding.configuration.maxBlueprintBlocks.tooltip": "Maximum non-air blocks allowed in one blueprint import, capture, or placement job.",
+  "rtsbuilding.configuration.maxBlueprintBlocks.tooltip": "0 allows any block count. A positive value sets the limit per blueprint. File and NBT size limits still apply.",
   "rtsbuilding.configuration.progressionCostOverrides": "Legacy skill material overrides (disabled)",
   "rtsbuilding.configuration.progressionCostOverrides.tooltip": "The current survival system is controlled through RTS plugin items, recipes, and quest rewards instead of old skill-tree material overrides.",
   "config.rtsbuilding.max_radius": "Max action radius",
@@ -734,6 +734,12 @@
   "screen.rtsbuilding.blueprints.status.capture_preview": "Capture preview toggled.",
   "screen.rtsbuilding.blueprints.status.selected": "%s selected.",
   "screen.rtsbuilding.blueprints.status.uploading": "Uploading %s.",
+  "screen.rtsbuilding.blueprints.status.waiting_server": "Waiting for the server…",
+  "screen.rtsbuilding.blueprints.status.submit_timeout": "No confirmation yet. Check your tasks before retrying.",
+  "screen.rtsbuilding.blueprints.status.send_failed": "Submission failed. Check your connection and try again.",
+  "screen.rtsbuilding.blueprints.status.submit_rejected": "Build rejected. Check permissions and your RTS session.",
+  "screen.rtsbuilding.blueprints.status.preparing": "Preparing blueprint %s",
+  "screen.rtsbuilding.blueprints.status.storage_too_large": "Blueprint data exceeds the storage budget. Split the structure and try again.",
   "screen.rtsbuilding.blueprints.status.queued": "Queued %s blueprint blocks.",
   "screen.rtsbuilding.blueprints.status.admission_busy": "Blueprint storage is busy. Please try again shortly.",
   "screen.rtsbuilding.blueprints.status.admission_failed": "Could not safely save this blueprint task. Please try again.",
@@ -1041,7 +1047,7 @@
   "screen.rtsbuilding.blueprints.missing_count": "need %s",
   "screen.rtsbuilding.blueprints.missing_more": "%s more, see Details",
   "config.rtsbuilding.max_blueprint_blocks": "Blueprint max blocks",
-  "config.rtsbuilding.max_blueprint_blocks.hint": "Default 20000; applies to import, capture, and placement.",
+  "config.rtsbuilding.max_blueprint_blocks.hint": "0 allows any block count. A positive value sets the limit per blueprint. File and NBT size limits still apply.",
   "screen.rtsbuilding.blueprints.rename": "Rename",
   "screen.rtsbuilding.blueprints.delete": "Delete",
   "screen.rtsbuilding.blueprints.name_dialog_capture_title": "Name New Blueprint",
@@ -1338,7 +1344,7 @@
   ,"screen.rtsbuilding.world.field.blueprints": "Blueprints enabled"
   ,"screen.rtsbuilding.world.field.blueprints.hint": "Allow blueprint capture and placement."
   ,"screen.rtsbuilding.world.field.blueprint_max": "Blueprint maximum blocks"
-  ,"screen.rtsbuilding.world.field.blueprint_max.hint": "Maximum blocks in one blueprint."
+  ,"screen.rtsbuilding.world.field.blueprint_max.hint": "0 allows any block count. A positive value sets the limit per blueprint. File and NBT size limits still apply."
   ,"screen.rtsbuilding.world.field.batch_volume": "Storage binding selection volume"
   ,"screen.rtsbuilding.world.field.batch_volume.hint": "Maximum blocks in one range binding. Maximum: 262144."
   ,"screen.rtsbuilding.world.field.batch_x": "Storage binding X length"

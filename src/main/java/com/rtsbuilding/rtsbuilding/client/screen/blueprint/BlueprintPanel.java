@@ -8,9 +8,11 @@ import com.rtsbuilding.rtsbuilding.network.blueprint.S2CBlueprintStatusPayload;
 import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintDialogState;
 import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintLibraryUiAction;
 import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintLibraryUiState;
+import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintTextInput;
 import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintUiAction;
 import com.rtsbuilding.rtsbuilding.uikit.layout.BlueprintLibraryLayout;
 import com.rtsbuilding.rtsbuilding.uikit.theme.BlueprintLibraryStyle;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -23,8 +25,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
+import java.util.UUID;
 
 import static com.rtsbuilding.rtsbuilding.client.screen.blueprint.BlueprintPanelFiles.sanitizeFileBase;
 import static com.rtsbuilding.rtsbuilding.client.screen.blueprint.BlueprintPanelFiles.stripBlueprintExtension;
@@ -38,6 +42,7 @@ import static com.rtsbuilding.rtsbuilding.client.screen.blueprint.BlueprintPanel
 public final class BlueprintPanel {
     private static final BlueprintCaptureController CAPTURE = new BlueprintCaptureController();
     private static final BlueprintDialogState<BlueprintEntry> DIALOGS = new BlueprintDialogState<>();
+    private static final BlueprintTextInput SEARCH_INPUT = new BlueprintTextInput();
     private static final BlueprintLibrarySession LIBRARY = new BlueprintLibrarySession(
             BlueprintPanel::setStatus, BlueprintPanel::onLibrarySelectionChanged);
     private static final BlueprintPlacementSession PLACEMENT = new BlueprintPlacementSession(
@@ -89,22 +94,46 @@ public final class BlueprintPanel {
                 BlueprintLibraryUiAdapter.snapshot(controller), controller);
     }
 
+    static void pressLibraryScrollbar(BlueprintLibraryLayout.Scrollbar bar, double mouseY) {
+        LIBRARY.pressScrollbar(bar, mouseY);
+    }
+
+    public static boolean dragLibraryScrollbar(double mouseY) {
+        return LIBRARY.dragScrollbar(mouseY);
+    }
+
+    public static boolean releaseLibraryScrollbar() {
+        return LIBRARY.releaseScrollbar();
+    }
+
     public static boolean keyPressed(int keyCode, int scanCode,
             ClientRtsController controller) {
         if (!Config.areBlueprintsEnabled()) {
             LIBRARY.setSearchFocused(false);
             return false;
         }
-        BlueprintLibraryUiState library = BlueprintLibraryUiAdapter.snapshot(controller);
         if (CAPTURE.isActive()) {
             LIBRARY.setSearchFocused(false);
             return BlueprintCaptureInputRouter.keyPressed(
                     CAPTURE, keyCode, scanCode, BlueprintPanel::setStatus,
                     BlueprintPanel::cancelCaptureMode, BlueprintPanel::saveCapturedArea);
         }
+        if (LIBRARY.searchFocused()) {
+            if (Screen.isPaste(keyCode)) {
+                appendQuery(Minecraft.getInstance().keyboardHandler.getClipboard(), controller);
+            } else if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+                BlueprintLibraryUiAdapter.dispatch(BlueprintLibraryUiAction.text(
+                        BlueprintLibraryUiAction.Type.SET_QUERY, BlueprintTextInput.backspace(LIBRARY.query())), controller);
+            } else if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_ENTER
+                    || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+                BlueprintLibraryUiAdapter.dispatch(BlueprintLibraryUiAction.simple(
+                        BlueprintLibraryUiAction.Type.BLUR_SEARCH), controller);
+            }
+            // 拼音的字母、空格及选词数字不能同时触发建造快捷键。
+            return true;
+        }
         boolean cancelKey = ClientKeyMappings.BLUEPRINT_CANCEL.matches(keyCode, scanCode);
-        if (!library.searchFocused && hasSelectedBlueprint()
-                && isBlueprintRotateKey(keyCode, scanCode)) {
+        if (hasSelectedBlueprint() && isBlueprintRotateKey(keyCode, scanCode)) {
             return rotateSelectedBlueprintY(isShiftDown() ? -1 : 1);
         }
         if (hasPinnedPreview()) {
@@ -113,40 +142,26 @@ public final class BlueprintPanel {
                 return nudgePinnedAnchor(delta.dx(), delta.dy(), delta.dz(), controller);
             }
         }
-        if (!library.searchFocused && cancelKey) {
-            if (hasSelectedBlueprint() || hasPinnedPreview()) {
-                clearSelectedBlueprint();
-                return true;
-            }
-            return false;
-        }
-        if (!library.searchFocused) return false;
-        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE) {
-            if (!library.query.isEmpty()) {
-                BlueprintLibraryUiAdapter.dispatch(BlueprintLibraryUiAction.text(
-                        BlueprintLibraryUiAction.Type.SET_QUERY,
-                        library.query.substring(0, library.query.length() - 1)), controller);
-            }
-            return true;
-        }
-        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE
-                || keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER) {
-            BlueprintLibraryUiAdapter.dispatch(BlueprintLibraryUiAction.simple(
-                    BlueprintLibraryUiAction.Type.BLUR_SEARCH), controller);
+        if (cancelKey && (hasSelectedBlueprint() || hasPinnedPreview())) {
+            clearSelectedBlueprint();
             return true;
         }
         return false;
     }
 
     public static boolean charTyped(char codePoint, ClientRtsController controller) {
-        if (!Config.areBlueprintsEnabled()) return false;
-        BlueprintLibraryUiState library = BlueprintLibraryUiAdapter.snapshot(controller);
-        if (!library.searchFocused || Character.isISOControl(codePoint)) return false;
-        if (library.query.length() < 96) {
-            BlueprintLibraryUiAdapter.dispatch(BlueprintLibraryUiAction.text(
-                    BlueprintLibraryUiAction.Type.SET_QUERY, library.query + codePoint), controller);
-        }
+        if (!Config.areBlueprintsEnabled() || !LIBRARY.searchFocused()) return false;
+        appendQuery(SEARCH_INPUT.typed(codePoint), controller);
         return true;
+    }
+
+    private static void appendQuery(String text, ClientRtsController controller) {
+        String query = LIBRARY.query();
+        String suffix = BlueprintTextInput.singleLine(text, BlueprintLibraryUiState.MAX_QUERY_LENGTH - query.length());
+        if (!suffix.isEmpty()) {
+            BlueprintLibraryUiAdapter.dispatch(BlueprintLibraryUiAction.text(
+                    BlueprintLibraryUiAction.Type.SET_QUERY, query + suffix), controller);
+        }
     }
 
     public static boolean isPlacementSessionActive() {
@@ -197,6 +212,11 @@ public final class BlueprintPanel {
         return PLACEMENT.place(anchor, yRotationSteps, xRotationSteps, zRotationSteps);
     }
     public static boolean confirmPinnedPreview() { return PLACEMENT.confirmPinnedPreview(); }
+    static boolean isBuildPending() { return PLACEMENT.submission().pending(); }
+    static S2CBlueprintStatusPayload buildFeedback() { return PLACEMENT.submission().feedback(); }
+    public static void receiveBuildStatus(UUID id, S2CBlueprintStatusPayload message) {
+        PLACEMENT.submission().receive(id, message, Util.getMillis());
+    }
     static boolean rotateSelectedBlueprintY(int step) { return PLACEMENT.rotateY(step); }
     static boolean rotateSelectedBlueprintX(int step) { return PLACEMENT.rotateX(step); }
     static boolean rotateSelectedBlueprintZ(int step) { return PLACEMENT.rotateZ(step); }
@@ -360,7 +380,8 @@ public final class BlueprintPanel {
     static List<BlueprintEntry> libraryEntries() { return LIBRARY.entries(); }
     static BlueprintEntry librarySelectedEntry() { return LIBRARY.selectedEntry(); }
     static String libraryQuery() { return LIBRARY.query(); }
-    static boolean librarySearchFocused() { return LIBRARY.searchFocused(); }
+    public static boolean librarySearchFocused() { return LIBRARY.searchFocused(); }
+    public static void blurLibrarySearch() { LIBRARY.setSearchFocused(false); }
     static int libraryScrollRows() { return LIBRARY.scrollRows(); }
     static void applyLibraryViewState(String query, boolean focused, int scrollRows) {
         LIBRARY.applyViewState(query, focused, scrollRows);
@@ -408,10 +429,18 @@ public final class BlueprintPanel {
     static Component statusText() { return statusText; }
     static int statusColor() { return statusColor; }
     public static void setStatus(byte status, String messageKey, String detail) {
-        statusText = detail == null || detail.isBlank()
+        statusText = statusMessage(messageKey, detail);
+        statusColor = statusColor(status);
+    }
+
+    static Component statusMessage(String messageKey, String detail) {
+        return detail == null || detail.isBlank()
                 ? Component.translatable(messageKey)
                 : Component.translatable(messageKey, detail);
-        statusColor = switch (status) {
+    }
+
+    static int statusColor(byte status) {
+        return switch (status) {
             case S2CBlueprintStatusPayload.SUCCESS ->
                     BlueprintLibraryStyle.STATUS_SUCCESS_TEXT.toArgb();
             case S2CBlueprintStatusPayload.ERROR ->
@@ -477,6 +506,7 @@ public final class BlueprintPanel {
     }
 
     private static void toggleCaptureMode() {
+        blurLibrarySearch();
         if (CAPTURE.isSaving()) {
             setStatus(S2CBlueprintStatusPayload.INFO,
                     "screen.rtsbuilding.blueprints.status.save_busy", "");
@@ -541,10 +571,12 @@ public final class BlueprintPanel {
 
     /** 客户端生命周期的唯一蓝图库发布入口，不因每帧多次读取选择而反复发布。 */
     static void tickLibrary() {
+        PLACEMENT.submission().tick(Util.getMillis());
         LIBRARY.tick();
     }
 
     static void closeLibrary() {
+        PLACEMENT.submission().reset();
         LIBRARY.close();
         PLACEMENT.clear();
         BlueprintMaterialInspector.clearCache();

@@ -61,9 +61,9 @@ public class Config {
             .define("enableBlueprints", true);
 
     public static final ModConfigSpec.IntValue MAX_BLUEPRINT_BLOCKS = SERVER_BUILDER
-            .comment("Maximum non-air blocks allowed in one RTS blueprint import, capture, or placement job.")
+            .comment("Non-air block limit per blueprint. Set to 0 for no block limit. File and NBT budgets still apply.")
             .translation("rtsbuilding.configuration.maxBlueprintBlocks")
-            .defineInRange("maxBlueprintBlocks", 20000, 1, 200000);
+            .defineInRange("maxBlueprintBlocks", 0, 0, Integer.MAX_VALUE);
 
     // ---- Rendering options ----
 
@@ -184,17 +184,17 @@ public class Config {
     public static final ModConfigSpec.IntValue MAX_SELECTION_SIZE_X = SERVER_BUILDER
             .comment("Maximum X-axis span of a range selection, measured in world coordinates.")
             .translation("rtsbuilding.configuration.maxSelectionSizeX")
-            .defineInRange("mining.maxSelectionSizeX", 64, 1, Integer.MAX_VALUE);
+            .defineInRange("mining.maxSelectionSizeX", MiningLimits.DEFAULT_SELECTION_AXIS, 1, Integer.MAX_VALUE);
 
     public static final ModConfigSpec.IntValue MAX_SELECTION_SIZE_Y = SERVER_BUILDER
             .comment("Maximum Y-axis span of a range selection, measured in world coordinates.")
             .translation("rtsbuilding.configuration.maxSelectionSizeY")
-            .defineInRange("mining.maxSelectionSizeY", 64, 1, Integer.MAX_VALUE);
+            .defineInRange("mining.maxSelectionSizeY", MiningLimits.DEFAULT_SELECTION_AXIS, 1, Integer.MAX_VALUE);
 
     public static final ModConfigSpec.IntValue MAX_SELECTION_SIZE_Z = SERVER_BUILDER
             .comment("Maximum Z-axis span of a range selection, measured in world coordinates.")
             .translation("rtsbuilding.configuration.maxSelectionSizeZ")
-            .defineInRange("mining.maxSelectionSizeZ", 64, 1, Integer.MAX_VALUE);
+            .defineInRange("mining.maxSelectionSizeZ", MiningLimits.DEFAULT_SELECTION_AXIS, 1, Integer.MAX_VALUE);
 
     public static final ModConfigSpec.EnumValue<RangeMiningHarvestTier> AREA_MINE_MAX_HARVEST_TIER = SERVER_BUILDER
             .comment("Server ceiling for harvest-tier plugins used by non-chain RTS range mining.")
@@ -212,7 +212,7 @@ public class Config {
             .defineInRange("progression.homeRelocationCooldownDays", 20, 0, Integer.MAX_VALUE);
 
     public static final ModConfigSpec.IntValue MAX_SHAPE_DIMENSION = SERVER_BUILDER
-            .comment("Maximum generated building shape dimension.").defineInRange("building.maxShapeDimension", 32, 1, Integer.MAX_VALUE);
+            .comment("Maximum generated building shape dimension.").defineInRange("building.maxShapeDimension", MiningLimits.DEFAULT_SELECTION_AXIS, 1, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue MAX_SHAPE_RADIUS = SERVER_BUILDER
             .comment("Maximum generated building shape radius.").defineInRange("building.maxShapeRadius", 32, 1, Integer.MAX_VALUE);
 
@@ -432,7 +432,7 @@ public class Config {
         SHARE_SURVIVAL_PROGRESSION_WITH_TEAMS.set(shareWithTeams);
         MAX_ACTION_RADIUS_BLOCKS.set(clampInt(radiusBlocks, 48, 512));
         ENABLE_BLUEPRINTS.set(blueprintsEnabled);
-        MAX_BLUEPRINT_BLOCKS.set(clampInt(maxBlueprintBlocks, 1, 200000));
+        MAX_BLUEPRINT_BLOCKS.set(Math.max(0, maxBlueprintBlocks));
         SERVER_SPEC.save();
     }
 
@@ -1052,6 +1052,11 @@ public class Config {
         RtsServerConfigView previous = effectiveRuntimeSettings();
         int previousSchemaRevision = SERVER_CONFIG_REVISION.getAsInt();
         boolean changed = migrateLegacyCommonWorldRules(rawToml, rawCommonToml);
+        int blueprintLimit = ServerConfigMigration.blueprintLimit(previousSchemaRevision, maxBlueprintBlocks());
+        if (blueprintLimit != maxBlueprintBlocks()) {
+            MAX_BLUEPRINT_BLOCKS.set(blueprintLimit);
+            changed = true;
+        }
         ServerConfigMigration.Values migrated = ServerConfigMigration.migrate(
                 previousSchemaRevision, ULTIMINE_BLOCKS_PER_TICK.getAsInt(), TASK_ENGINE_MAX_NANOS_PER_TICK.get());
         if (migrated.revision() != previousSchemaRevision) {
@@ -1062,8 +1067,13 @@ public class Config {
         }
         MiningSelectionConfigMigration.Source source = rawToml != null
                 ? MiningSelectionConfigMigration.Source.fromRawToml(rawToml)
-                : miningSelectionSourceFromTypedValues();
-        MiningSelectionConfigMigration.Result selection = MiningSelectionConfigMigration.resolve(source);
+                : miningSelectionSourceFromTypedValues(previousSchemaRevision);
+        MiningSelectionConfigMigration.Result selection = MiningSelectionConfigMigration.resolve(source, previousSchemaRevision);
+        if (previousSchemaRevision < ServerConfigMigration.RANGE_DEFAULTS_REVISION
+                && MAX_SHAPE_DIMENSION.getAsInt() == 32) {
+            MAX_SHAPE_DIMENSION.set(MiningLimits.DEFAULT_SELECTION_AXIS);
+            changed = true;
+        }
         if (selection.changed()
                 && (MAX_SELECTION_VOLUME.getAsInt() != selection.volume()
                 || MAX_SELECTION_SIZE_X.getAsInt() != selection.sizeX()
@@ -1086,14 +1096,16 @@ public class Config {
         return persistence.committed();
     }
 
-    private static MiningSelectionConfigMigration.Source miningSelectionSourceFromTypedValues() {
+    private static MiningSelectionConfigMigration.Source miningSelectionSourceFromTypedValues(int previousSchemaRevision) {
         boolean legacyPresent = AREA_MINE_MAX_VOLUME.getAsInt() > 0 || AREA_MINE_MAX_WIDTH.getAsInt() > 0
                 || AREA_MINE_MAX_HEIGHT.getAsInt() > 0 || AREA_MINE_MAX_DEPTH.getAsInt() > 0
                 || AREA_MINE_MAX_SIZE.getAsInt() > 0 || AREA_DESTROY_MAX_TARGETS.getAsInt() > 0;
         boolean canonicalFresh = MAX_SELECTION_VOLUME.getAsInt() == MiningLimits.DEFAULT_VOLUME
-                && MAX_SELECTION_SIZE_X.getAsInt() == 64 && MAX_SELECTION_SIZE_Y.getAsInt() == 64
-                && MAX_SELECTION_SIZE_Z.getAsInt() == 64;
-        boolean canonicalPresent = !legacyPresent || !canonicalFresh;
+                && MAX_SELECTION_SIZE_X.getAsInt() == MiningLimits.DEFAULT_SELECTION_AXIS
+                && MAX_SELECTION_SIZE_Y.getAsInt() == MiningLimits.DEFAULT_SELECTION_AXIS
+                && MAX_SELECTION_SIZE_Z.getAsInt() == MiningLimits.DEFAULT_SELECTION_AXIS;
+        boolean canonicalPresent = !legacyPresent || !canonicalFresh
+                || previousSchemaRevision >= ServerConfigMigration.RANGE_DEFAULTS_REVISION;
         return new MiningSelectionConfigMigration.Source(canonicalPresent, MAX_SELECTION_VOLUME.getAsInt(),
                 canonicalPresent, MAX_SELECTION_SIZE_X.getAsInt(), canonicalPresent, MAX_SELECTION_SIZE_Y.getAsInt(),
                 canonicalPresent, MAX_SELECTION_SIZE_Z.getAsInt(), AREA_MINE_MAX_VOLUME.getAsInt() > 0,
@@ -1113,6 +1125,7 @@ public class Config {
         MAX_SELECTION_SIZE_X.set(previous.maxSelectionSizeX());
         MAX_SELECTION_SIZE_Y.set(previous.maxSelectionSizeY());
         MAX_SELECTION_SIZE_Z.set(previous.maxSelectionSizeZ());
+        MAX_SHAPE_DIMENSION.set(previous.maxShapeDimension());
         ULTIMINE_BLOCKS_PER_TICK.set(previous.ultimineBlocksPerTick());
         TASK_ENGINE_MAX_NANOS_PER_TICK.set(previous.taskEngineMaxNanosPerTick());
         SERVER_CONFIG_REVISION.set(schemaRevision);
@@ -1172,7 +1185,7 @@ public class Config {
         if (!rawKeyPresent(rawServerToml, "maxBlueprintBlocks")
                 && rawKeyPresent(rawCommonToml, "maxBlueprintBlocks")) {
             MAX_BLUEPRINT_BLOCKS.set(clampInt(rawInt(rawCommonToml, "maxBlueprintBlocks",
-                    MAX_BLUEPRINT_BLOCKS.getAsInt()), 1, 200_000));
+                    MAX_BLUEPRINT_BLOCKS.getAsInt()), 0, Integer.MAX_VALUE));
             changed = true;
         }
         return changed;

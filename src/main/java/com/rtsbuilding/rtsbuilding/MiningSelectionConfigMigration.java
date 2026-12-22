@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  */
 final class MiningSelectionConfigMigration {
     private static final int DEFAULT_LEGACY_AXIS = 36;
-    private static final int DEFAULT_CANONICAL_AXIS = 64;
+    private static final int DEFAULT_CANONICAL_AXIS = MiningLimits.DEFAULT_SELECTION_AXIS;
     private static final Pattern INTEGER_LINE = Pattern.compile(
             "(?m)^\\s*[\\\"']?([A-Za-z0-9_.-]+)[\\\"']?\\s*=\\s*(-?\\d+)(?:\\s*#.*)?$");
 
@@ -86,6 +86,27 @@ final class MiningSelectionConfigMigration {
     }
 
     record Result(int volume, int sizeX, int sizeY, int sizeZ, boolean changed) {
+    }
+
+    /** 只升级已发布的完整默认组合，保留自定义轴、体积和迁移后手动调回的旧值。 */
+    static Result resolve(Source source, int previousRevision) {
+        Result result = resolve(source);
+        if (previousRevision >= ServerConfigMigration.RANGE_DEFAULTS_REVISION || source == null) {
+            return result;
+        }
+        boolean legacyCube = result.sizeX() == DEFAULT_LEGACY_AXIS
+                && result.sizeY() == DEFAULT_LEGACY_AXIS && result.sizeZ() == DEFAULT_LEGACY_AXIS;
+        boolean canonicalCube = result.sizeX() == DEFAULT_CANONICAL_AXIS
+                && result.sizeY() == DEFAULT_CANONICAL_AXIS && result.sizeZ() == DEFAULT_CANONICAL_AXIS;
+        boolean defaultVolume = result.volume() == 46_656
+                && (source.canonicalVolume() > 0 || source.legacyVolume() > 0);
+        boolean legacyAxesOnly = !source.canonicalVolumePresent() && source.legacyVolume() <= 0
+                && source.legacyTargets() <= 0;
+        if ((defaultVolume && (legacyCube || canonicalCube)) || (legacyCube && legacyAxesOnly)) {
+            return new Result(MiningLimits.DEFAULT_VOLUME, DEFAULT_CANONICAL_AXIS,
+                    DEFAULT_CANONICAL_AXIS, DEFAULT_CANONICAL_AXIS, true);
+        }
+        return result;
     }
 
     static Result resolve(Source source) {

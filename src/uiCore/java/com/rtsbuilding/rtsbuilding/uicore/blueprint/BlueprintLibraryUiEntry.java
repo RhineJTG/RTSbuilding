@@ -8,6 +8,7 @@ import java.util.List;
 public final class BlueprintLibraryUiEntry {
     public final String fileName;
     public final String name;
+    final String embeddedName;
     public final String format;
     public final String size;
     public final int blockCount;
@@ -19,8 +20,16 @@ public final class BlueprintLibraryUiEntry {
     public BlueprintLibraryUiEntry(String fileName, String name, String format, String size,
                                    int blockCount, int buildPercent, String materialSummary,
                                    String error, List<String> previewItemIds) {
+        this(fileName, name, format, size, blockCount, buildPercent, materialSummary,
+                error, previewItemIds, "");
+    }
+
+    public BlueprintLibraryUiEntry(String fileName, String name, String format, String size,
+                                   int blockCount, int buildPercent, String materialSummary,
+                                   String error, List<String> previewItemIds, String embeddedName) {
         this.fileName = safe(fileName);
         this.name = safe(name);
+        this.embeddedName = this.name.equals(embeddedName) ? "" : safe(embeddedName);
         this.format = safe(format);
         this.size = safe(size);
         this.blockCount = Math.max(0, blockCount);

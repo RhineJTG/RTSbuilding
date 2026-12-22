@@ -21,7 +21,7 @@ public final class RtsClientUiUtil {
         int limit = Math.max(0, maxWidth - font.width(ellipsis));
         int cut = text.length();
         while (cut > 0 && font.width(text.substring(0, cut)) > limit) {
-            cut--;
+            cut = text.offsetByCodePoints(cut, -1);
         }
         return text.substring(0, cut) + ellipsis;
     }

@@ -201,7 +201,12 @@ public final class BlueprintWindowPanel extends RtsWindowPanel {
         y += BlueprintWindowLayout.POSITION_H + GAP;
 
         boolean missingListed = this.missing.render(g, this.screen, chromeCanvas(g), x, y, w);
-        if (!missingListed && !this.missing.isEmpty()) {
+        var feedback = BlueprintPanel.buildFeedback();
+        if (feedback != null) {
+            renderBuildFeedback(g, x, statusY, w,
+                    BlueprintPanel.statusMessage(feedback.messageKey(), feedback.detail()),
+                    BlueprintPanel.statusColor(feedback.status()));
+        } else if (!missingListed && !this.missing.isEmpty()) {
             // 屏幕太矮放不下清单时，至少在状态栏保留缺口总数。
             renderStatusLines(g, x, statusY, w,
                     this.missing.title(),
@@ -220,7 +225,7 @@ public final class BlueprintWindowPanel extends RtsWindowPanel {
                     BlueprintWindowStyle.PLACEMENT_WARNING_TEXT.toArgb());
         }
         renderStackedActionButtons(g, mouseX, mouseY, partialTick, x, actionY, w,
-                new FooterButton(this.buildButton, pinned, true),
+                new FooterButton(this.buildButton, pinned && !BlueprintPanel.isBuildPending(), true),
                 new FooterButton(this.clearButton, true, false));
     }
 
@@ -338,6 +343,19 @@ public final class BlueprintWindowPanel extends RtsWindowPanel {
     private void drawLabel(GuiGraphics g, Component text, int x, int y, int color, int maxWidth) {
         g.drawString(this.screen.font(), RtsClientUiUtil.trimToWidth(this.screen.font(), text.getString(), maxWidth),
                 x, y, color, false);
+    }
+
+    private void renderBuildFeedback(GuiGraphics g, int x, int y, int w, Component message, int color) {
+        BlueprintWindowChromeRenderer.renderStatus(chromeCanvas(g), new UiRect(x, y, w, STATUS_H));
+        var font = this.screen.font();
+        var lines = font.split(message, Math.max(1, w - BlueprintWindowLayout.STATUS_TEXT_HORIZONTAL_INSET));
+        int count = Math.min(2, lines.size());
+        int top = y + (STATUS_H - count * font.lineHeight - (count - 1) * 3) / 2;
+        for (int i = 0; i < count; i++) {
+            var line = lines.get(i);
+            g.drawString(font, line, x + (w - font.width(line)) / 2,
+                    top + i * (font.lineHeight + 3), color, false);
+        }
     }
 
     private void renderStatusLine(GuiGraphics g, int x, int y, int w, Component status, int color) {
@@ -459,6 +477,7 @@ public final class BlueprintWindowPanel extends RtsWindowPanel {
 
     @Override
     protected void handleContentClick(double mouseX, double mouseY, int button) {
+        BlueprintPanel.blurLibrarySearch();
         if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             return;
         }
@@ -515,7 +534,18 @@ public final class BlueprintWindowPanel extends RtsWindowPanel {
     }
 
     @Override
+    public boolean handleEscape() {
+        // Escape 由浮窗层单独分发。搜索时先结束输入，保留已固定的放置预览。
+        if (BlueprintPanel.librarySearchFocused()) {
+            BlueprintPanel.blurLibrarySearch();
+            return true;
+        }
+        return super.handleEscape();
+    }
+
+    @Override
     protected boolean handleWindowKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (BlueprintPanel.librarySearchFocused()) return false;
         WindowTextBox focused = focusedTextBox();
         if (focused != null) {
             if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
@@ -533,6 +563,7 @@ public final class BlueprintWindowPanel extends RtsWindowPanel {
 
     @Override
     protected boolean handleWindowCharTyped(char codePoint, int modifiers) {
+        if (BlueprintPanel.librarySearchFocused()) return false;
         WindowTextBox focused = focusedTextBox();
         return focused != null && focused.charTyped(codePoint, modifiers);
     }

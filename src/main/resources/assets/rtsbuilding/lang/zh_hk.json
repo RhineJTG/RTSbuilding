@@ -488,7 +488,7 @@
   "rtsbuilding.configuration.enableBlueprints": "藍圖系統",
   "rtsbuilding.configuration.enableBlueprints.tooltip": "啟用藍圖庫、本地藍圖上傳和伺服器端藍圖放置。",
   "rtsbuilding.configuration.maxBlueprintBlocks": "藍圖最大方塊數",
-  "rtsbuilding.configuration.maxBlueprintBlocks.tooltip": "一次藍圖匯入、框選保存或放置允許的最大非空氣方塊數。",
+  "rtsbuilding.configuration.maxBlueprintBlocks.tooltip": "預設 0，不限藍圖方塊數。填正數可設定上限。檔案和 NBT 大小仍有限制。",
   "rtsbuilding.configuration.progressionCostOverrides": "舊技能材料覆蓋（已停用）",
   "rtsbuilding.configuration.progressionCostOverrides.tooltip": "新版生存平衡透過 RTS 插件物品、配方和任務獎勵控制，不再使用舊技能樹材料覆蓋。",
   "rtsbuilding.configuration.useBlockGhostPreview": "預覽虛影",
@@ -734,6 +734,12 @@
   "screen.rtsbuilding.blueprints.status.capture_preview": "已切換框選預覽。",
   "screen.rtsbuilding.blueprints.status.selected": "已選擇 %s。",
   "screen.rtsbuilding.blueprints.status.uploading": "正在上傳 %s。",
+  "screen.rtsbuilding.blueprints.status.waiting_server": "正在等待伺服器確認…",
+  "screen.rtsbuilding.blueprints.status.submit_timeout": "尚未收到確認，請先檢查任務列表再重試。",
+  "screen.rtsbuilding.blueprints.status.send_failed": "提交失敗，請檢查連線後重試。",
+  "screen.rtsbuilding.blueprints.status.submit_rejected": "伺服器拒絕建造，請檢查權限和 RTS 狀態。",
+  "screen.rtsbuilding.blueprints.status.preparing": "正在準備藍圖 %s",
+  "screen.rtsbuilding.blueprints.status.storage_too_large": "藍圖資料超出儲存限制，請分拆後重試。",
   "screen.rtsbuilding.blueprints.status.queued": "已排入 %s 個藍圖方塊。",
   "screen.rtsbuilding.blueprints.status.admission_busy": "藍圖儲存正忙，請稍後再試。",
   "screen.rtsbuilding.blueprints.status.admission_failed": "無法安全儲存該藍圖工作，請再試。",
@@ -1041,7 +1047,7 @@
   "screen.rtsbuilding.blueprints.missing_count": "缺 %s",
   "screen.rtsbuilding.blueprints.missing_more": "還有 %s 類，點「詳情」查看",
   "config.rtsbuilding.max_blueprint_blocks": "藍圖最大方塊數",
-  "config.rtsbuilding.max_blueprint_blocks.hint": "預設 20000；影響上傳、框選儲存和建造。",
+  "config.rtsbuilding.max_blueprint_blocks.hint": "預設 0，不限藍圖方塊數。填正數可設定上限。檔案和 NBT 大小仍有限制。",
   "screen.rtsbuilding.blueprints.rename": "重新命名",
   "screen.rtsbuilding.blueprints.delete": "刪除",
   "screen.rtsbuilding.blueprints.name_dialog_capture_title": "命名新藍圖",
@@ -1338,7 +1344,7 @@
   ,"screen.rtsbuilding.world.field.blueprints": "啟用藍圖"
   ,"screen.rtsbuilding.world.field.blueprints.hint": "允許捕獲和放置藍圖。"
   ,"screen.rtsbuilding.world.field.blueprint_max": "藍圖最大方塊數"
-  ,"screen.rtsbuilding.world.field.blueprint_max.hint": "一份藍圖允許的最大方塊數。"
+  ,"screen.rtsbuilding.world.field.blueprint_max.hint": "預設 0，不限藍圖方塊數。填正數可設定上限。檔案和 NBT 大小仍有限制。"
   ,"screen.rtsbuilding.world.field.batch_volume": "儲存綁定選擇體積"
   ,"screen.rtsbuilding.world.field.batch_volume.hint": "一次範圍綁定允許的最大方塊數。上限：262144。"
   ,"screen.rtsbuilding.world.field.batch_x": "儲存綁定 X 長度"

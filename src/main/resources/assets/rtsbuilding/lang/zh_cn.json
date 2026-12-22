@@ -469,7 +469,7 @@
   "rtsbuilding.configuration.enableBlueprints": "蓝图系统",
   "rtsbuilding.configuration.enableBlueprints.tooltip": "启用蓝图库、本地蓝图上传和服务端蓝图放置。",
   "rtsbuilding.configuration.maxBlueprintBlocks": "蓝图最大方块数",
-  "rtsbuilding.configuration.maxBlueprintBlocks.tooltip": "一次蓝图导入、框选保存或放置允许的最大非空气方块数。",
+  "rtsbuilding.configuration.maxBlueprintBlocks.tooltip": "默认 0，不限蓝图方块数。填正数可设置上限。文件和 NBT 大小仍有限制。",
   "rtsbuilding.configuration.progressionCostOverrides": "旧技能材料覆盖（已停用）",
   "rtsbuilding.configuration.progressionCostOverrides.tooltip": "新版生存平衡通过 RTS 插件物品、配方和任务奖励控制，不再使用旧技能树材料覆盖。",
   "config.rtsbuilding.max_radius": "最大操作半径",
@@ -734,6 +734,12 @@
   "screen.rtsbuilding.blueprints.status.capture_preview": "已切换框选预览。",
   "screen.rtsbuilding.blueprints.status.selected": "已选择 %s。",
   "screen.rtsbuilding.blueprints.status.uploading": "正在上传 %s。",
+  "screen.rtsbuilding.blueprints.status.waiting_server": "正在等待服务器确认…",
+  "screen.rtsbuilding.blueprints.status.submit_timeout": "尚未收到确认，请先检查任务列表再重试。",
+  "screen.rtsbuilding.blueprints.status.send_failed": "提交失败，请检查连接后重试。",
+  "screen.rtsbuilding.blueprints.status.submit_rejected": "服务器拒绝建造，请检查权限和 RTS 状态。",
+  "screen.rtsbuilding.blueprints.status.preparing": "正在准备蓝图 %s",
+  "screen.rtsbuilding.blueprints.status.storage_too_large": "蓝图数据超过存储限制，请拆分后重试。",
   "screen.rtsbuilding.blueprints.status.queued": "已排队 %s 个蓝图方块。",
   "screen.rtsbuilding.blueprints.status.admission_busy": "蓝图存储正忙，请稍后重试。",
   "screen.rtsbuilding.blueprints.status.admission_failed": "无法安全保存该蓝图任务，请重试。",
@@ -1041,7 +1047,7 @@
   "screen.rtsbuilding.blueprints.missing_count": "缺 %s",
   "screen.rtsbuilding.blueprints.missing_more": "还有 %s 类，点“详情”查看",
   "config.rtsbuilding.max_blueprint_blocks": "蓝图最大方块数",
-  "config.rtsbuilding.max_blueprint_blocks.hint": "默认 20000；影响上传、框选保存和建造。",
+  "config.rtsbuilding.max_blueprint_blocks.hint": "默认 0，不限蓝图方块数。填正数可设置上限。文件和 NBT 大小仍有限制。",
   "screen.rtsbuilding.blueprints.rename": "重命名",
   "screen.rtsbuilding.blueprints.delete": "删除",
   "screen.rtsbuilding.blueprints.name_dialog_capture_title": "命名新蓝图",
@@ -1338,7 +1344,7 @@
   ,"screen.rtsbuilding.world.field.blueprints": "启用蓝图"
   ,"screen.rtsbuilding.world.field.blueprints.hint": "允许捕获和放置蓝图。"
   ,"screen.rtsbuilding.world.field.blueprint_max": "蓝图最大方块数"
-  ,"screen.rtsbuilding.world.field.blueprint_max.hint": "一份蓝图允许的最大方块数。"
+  ,"screen.rtsbuilding.world.field.blueprint_max.hint": "默认 0，不限蓝图方块数。填正数可设置上限。文件和 NBT 大小仍有限制。"
   ,"screen.rtsbuilding.world.field.batch_volume": "存储绑定选择体积"
   ,"screen.rtsbuilding.world.field.batch_volume.hint": "一次范围绑定允许的最大方块数。上限：262144。"
   ,"screen.rtsbuilding.world.field.batch_x": "存储绑定 X 长度"

@@ -3,12 +3,13 @@ package com.rtsbuilding.rtsbuilding.common.mining;
 /**
  * 挖掘操作共同的数量语义与实现支持范围，不读取配置、不访问世界或网络。
  *
- * <p>区域以含端点包围盒体积计费，长条和薄片没有额外轴向上限。配置决定新操作的
+ * <p>区域受含端点包围盒体积及各轴跨度限制。配置决定新操作的
  * 实际容量；这里的实现上限同时供传输重组和任务存档使用，避免存档恢复被后来调低的
  * 配置截断。网络字节和历史 NBT 预算仍由各自模块负责，不能与方块数量混为一谈。</p>
  */
 public final class MiningLimits {
-    public static final int DEFAULT_VOLUME = 46_656;
+    public static final int DEFAULT_SELECTION_AXIS = 64;
+    public static final int DEFAULT_VOLUME = DEFAULT_SELECTION_AXIS * DEFAULT_SELECTION_AXIS * DEFAULT_SELECTION_AXIS;
     public static final int MAX_VOLUME = 262_144;
     public static final int DEFAULT_CHAIN_LIMIT = 256;
     public static final int MAX_CHAIN_LIMIT = 4_096;

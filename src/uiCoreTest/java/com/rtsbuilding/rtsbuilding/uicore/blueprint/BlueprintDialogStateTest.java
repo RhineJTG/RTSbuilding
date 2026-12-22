@@ -31,6 +31,23 @@ class BlueprintDialogStateTest {
     }
 
     @Test
+    void typedAndPastedChineseKeepWholeCharactersWithinTheNameLimit() {
+        BlueprintTextInput input = new BlueprintTextInput();
+        assertEquals("桥", input.typed('桥'));
+        assertEquals("", input.typed('\uD840'));
+        assertEquals("\uD840\uDC00", input.typed('\uDC00'));
+        assertEquals("", input.typed('\uDC00'));
+        BlueprintDialogState<String> state = new BlueprintDialogState<String>();
+        state.openCaptureName("captured_123", 5L);
+        assertTrue(state.replaceOnFirstInput());
+        state.setNameValue("桥\r\n楼\t（二期）");
+        assertEquals("桥楼（二期）", state.consumeName().value());
+        String prefix = repeat("仓", BlueprintDialogState.MAX_NAME_LENGTH - 1);
+        state.openRename(prefix + "\uD840\uDC00", "entry");
+        assertEquals(prefix, state.nameValue());
+    }
+
+    @Test
     void materialAndNameWindowsCloseEachOtherAndClampInput() {
         BlueprintDialogState<String> state =
                 new BlueprintDialogState<String>();

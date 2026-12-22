@@ -21,6 +21,24 @@ class BlueprintLibraryUiReducerTest {
     }
 
     @Test
+    void chineseSearchMatchesBothRenamedFilesAndImportedTitlesWithoutChangingIdentity() {
+        BlueprintLibraryUiEntry entry = new BlueprintLibraryUiEntry(
+                "北门Ａ.litematic", "北门Ａ", "LITEMATIC", "1x2x3", 6, 0,
+                "", "", Collections.<String>emptyList(), "故宫角楼");
+        BlueprintLibraryUiState library = new BlueprintLibraryUiState(
+                Collections.singletonList(entry), "", true, 3, entry.fileName, false, false, "", 0);
+        BlueprintLibraryUiState filtered = BlueprintLibraryUiReducer.apply(library,
+                BlueprintLibraryUiAction.text(BlueprintLibraryUiAction.Type.SET_QUERY, "　角楼　\r\n")).state;
+        assertEquals(Collections.singletonList(entry), filtered.filteredEntries());
+        assertEquals("北门Ａ.litematic", filtered.selectedFileName);
+        assertEquals(0, filtered.scrollRows);
+        assertEquals(Collections.singletonList(entry), library.withQuery("北门").filteredEntries());
+        assertTrue(library.withQuery("西门").filteredEntries().isEmpty());
+        String prefix = String.join("", Collections.nCopies(BlueprintLibraryUiState.MAX_QUERY_LENGTH - 1, "楼"));
+        assertEquals(prefix, library.withQuery(prefix + "\uD840\uDC00").query);
+    }
+
+    @Test
     void captureLockBlocksListMutationButAllowsCancelToggle() {
         BlueprintLibraryUiState locked = state(true);
         assertEquals(BlueprintLibraryUiTransition.Command.NONE,

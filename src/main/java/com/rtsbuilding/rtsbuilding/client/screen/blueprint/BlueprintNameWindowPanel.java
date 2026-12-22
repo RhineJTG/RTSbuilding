@@ -5,9 +5,12 @@ import com.rtsbuilding.rtsbuilding.client.screen.panel.RtsWindowPanel;
 import com.rtsbuilding.rtsbuilding.client.screen.standalone.BuilderScreen;
 import com.rtsbuilding.rtsbuilding.common.persist.PersistableProperty;
 import com.rtsbuilding.rtsbuilding.uikit.layout.BlueprintWindowLayout;
+import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintDialogState;
+import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintTextInput;
 import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintUiAction;
 import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintUiState;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import org.lwjgl.glfw.GLFW;
@@ -26,6 +29,7 @@ public final class BlueprintNameWindowPanel extends RtsWindowPanel {
     private static final int DEFAULT_H = BlueprintWindowLayout.NAME_H;
     private static final int MIN_W = 300;
     private static final int MIN_H = 122;
+    private final BlueprintTextInput nameInput = new BlueprintTextInput();
 
     @Override
     public void init(BuilderScreen screen, ClientRtsController controller) {
@@ -67,8 +71,10 @@ public final class BlueprintNameWindowPanel extends RtsWindowPanel {
                         BlueprintWindowLayout.NAME_CANCEL_W,
                         BlueprintWindowLayout.NAME_BUTTON_H, mouseX, mouseY),
                 false).hover();
+        BlueprintEntry target = BlueprintPanel.nameDialogEntry();
         BlueprintNameDialog.renderCoreContent(g, screen.font(), contentX(), contentY(),
-                contentWidth(), contentHeight(), state, confirmHover, cancelHover);
+                contentWidth(), contentHeight(), state, target == null ? "" : target.name(),
+                confirmHover, cancelHover);
     }
 
     @Override
@@ -95,6 +101,11 @@ public final class BlueprintNameWindowPanel extends RtsWindowPanel {
         if (!state.nameWindowOpen) {
             return false;
         }
+        if (Screen.isPaste(keyCode)) {
+            appendName(BlueprintTextInput.singleLine(screen.getMinecraft().keyboardHandler.getClipboard(),
+                    BlueprintDialogState.MAX_NAME_LENGTH));
+            return true;
+        }
         if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
             BlueprintUiStateAdapter.dispatch(BlueprintUiAction.simple(
                     BlueprintUiAction.Type.CONFIRM_NAME), controller);
@@ -111,11 +122,15 @@ public final class BlueprintNameWindowPanel extends RtsWindowPanel {
 
     @Override
     protected boolean handleWindowCharTyped(char codePoint, int modifiers) {
-        if (Character.isISOControl(codePoint)) {
-            return true;
+        appendName(nameInput.typed(codePoint));
+        return true;
+    }
+
+    private void appendName(String text) {
+        if (!text.isEmpty()) {
+            BlueprintUiStateAdapter.dispatch(BlueprintUiAction.text(
+                    BlueprintUiAction.Type.APPEND_NAME_CHAR, text), controller);
         }
-        return BlueprintUiStateAdapter.dispatch(BlueprintUiAction.text(
-                BlueprintUiAction.Type.APPEND_NAME_CHAR, Character.toString(codePoint)), controller);
     }
 
     @Override

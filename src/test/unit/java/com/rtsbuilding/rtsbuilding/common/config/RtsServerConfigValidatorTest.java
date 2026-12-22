@@ -68,6 +68,22 @@ class RtsServerConfigValidatorTest {
     }
 
     @Test
+    void blueprintCapIsOptionalAndDoesNotRestrictTheOldCastleSizeOrOtherEdits() {
+        RtsServerConfigView current = editableView();
+        assertEquals(0, current.maxBlueprintBlocks());
+        for (int limit : new int[]{98_020, 262_144, Integer.MAX_VALUE, 0}) {
+            var update = request(current.revision(), new RtsServerConfigChange(
+                    RtsServerConfigChange.Key.MAX_BLUEPRINT_BLOCKS, new RtsServerConfigChange.IntValue(limit)));
+            assertNull(RtsServerConfigValidator.validate(current, update, true));
+            current = RtsServerConfigValidator.apply(current, update.changes());
+            assertEquals(limit, current.maxBlueprintBlocks());
+        }
+        var negative = request(current.revision(), new RtsServerConfigChange(
+                RtsServerConfigChange.Key.MAX_BLUEPRINT_BLOCKS, new RtsServerConfigChange.IntValue(-1)));
+        assertNotNull(RtsServerConfigValidator.validate(current, negative, true));
+    }
+
+    @Test
     void treeDefaultsAndTechnicalMaximumStayExplicit() {
         RtsServerConfigView defaults = RtsServerConfigView.defaults();
         assertEquals(MiningLimits.DEFAULT_TREE_BLOCKS, defaults.maxTreeBlocks());

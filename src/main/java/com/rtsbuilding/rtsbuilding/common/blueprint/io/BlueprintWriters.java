@@ -37,9 +37,10 @@ public final class BlueprintWriters {
     private BlueprintWriters() {
     }
 
-    /** 获取最大可捕获方块数 */
+    /** 配置值 0 表示无限制，捕获时以 List 可表示的最大长度比较。 */
     public static int maxCaptureBlocks() {
-        return Config.maxBlueprintBlocks();
+        int configured = Config.maxBlueprintBlocks();
+        return configured == 0 ? Integer.MAX_VALUE : configured;
     }
 
     /** 获取最大可捕获体积（方块数的 8 倍） */
@@ -139,6 +140,7 @@ public final class BlueprintWriters {
         int maxZ = Math.max(first.getZ(), second.getZ());
         int captureMinY = minY + 1; // 跳过地板层
         List<RtsBlueprintBlock> blocks = new ArrayList<>();
+        int blockLimit = maxCaptureBlocks();
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         for (int y = captureMinY; y <= maxY; y++) {
             for (int z = minZ; z <= maxZ; z++) {
@@ -154,8 +156,8 @@ public final class BlueprintWriters {
                             captureBlockEntityTag(level, cursor),
                             "",
                             resolveMaterialItemId(level, state, cursor)));
-                    if (blocks.size() > maxCaptureBlocks()) {
-                        throw new IllegalArgumentException("蓝图捕获包含超过 " + maxCaptureBlocks() + " 个方块");
+                    if (blocks.size() > blockLimit) {
+                        throw new IllegalArgumentException("蓝图捕获包含超过 " + blockLimit + " 个方块");
                     }
                 }
             }

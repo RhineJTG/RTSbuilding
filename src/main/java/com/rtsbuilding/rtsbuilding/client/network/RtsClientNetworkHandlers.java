@@ -15,6 +15,7 @@ import com.rtsbuilding.rtsbuilding.client.screen.workflow.RtsBlueprintResumePane
 import com.rtsbuilding.rtsbuilding.client.screen.workflow.RtsResumePlacementPanel;
 import com.rtsbuilding.rtsbuilding.client.sound.RtsBlockActionSoundPlayer;
 import com.rtsbuilding.rtsbuilding.network.blueprint.S2CBlueprintStatusPayload;
+import com.rtsbuilding.rtsbuilding.network.blueprint.S2CBlueprintSubmissionPayload;
 import com.rtsbuilding.rtsbuilding.network.builder.*;
 import com.rtsbuilding.rtsbuilding.network.camera.S2CRtsCameraAnchorPayload;
 import com.rtsbuilding.rtsbuilding.network.camera.S2CRtsCameraStatePayload;
@@ -177,6 +178,10 @@ public final class RtsClientNetworkHandlers {
     }
 
     public static void handleBlueprintStatus(S2CBlueprintStatusPayload payload, IPayloadContext context) {
-        context.enqueueWork(() -> BlueprintPanel.setStatus(payload.status(), payload.messageKey(), payload.detail()));
+        context.enqueueWork(() -> BlueprintPanel.receiveBuildStatus(null, payload));
+    }
+
+    public static void handleBlueprintSubmission(S2CBlueprintSubmissionPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> BlueprintPanel.receiveBuildStatus(payload.submissionId(), payload.status()));
     }
 }
