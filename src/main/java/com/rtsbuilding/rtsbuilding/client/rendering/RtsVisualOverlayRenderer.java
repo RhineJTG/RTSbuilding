@@ -95,11 +95,18 @@ public final class RtsVisualOverlayRenderer {
                     .setCullState(RenderStateShard.NO_CULL)
                     .createCompositeState(false));
 
+    /**
+     * 选区外框和编辑把手的穿透线条。
+     *
+     * <p>{@link VertexFormat.Mode#LINES} 会把每条线展开成四个顶点，由线条着色器按法线撑出屏幕宽度；
+     * 换成普通 position_color 着色器时四个顶点两两重合，线条面积为零，画面上什么都看不到。</p>
+     */
     private static final RenderType CULLING_HANDLE_NO_DEPTH_LINES = RenderType.create(
             "rtsbuilding_culling_handle_no_depth_lines",
-            DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.LINES, 512, false, false,
+            DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINES, 512, false, false,
             RenderType.CompositeState.builder()
-                    .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
+                    .setShaderState(RenderStateShard.RENDERTYPE_LINES_SHADER)
+                    .setLineState(RenderStateShard.DEFAULT_LINE)
                     .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
                     .setDepthTestState(RenderStateShard.NO_DEPTH_TEST)
                     .setOutputState(RenderStateShard.MAIN_TARGET)
@@ -175,7 +182,8 @@ public final class RtsVisualOverlayRenderer {
                     poseStack,
                     cullingHandleLineBuffer,
                     cullingHandleFillBuffer);
-            AdvancedShapeSelectionBoxRenderer.render(minecraft, poseStack, cullingHandleLineBuffer, cullingHandleFillBuffer);
+            AdvancedShapeSelectionBoxRenderer.render(
+                    minecraft, poseStack, fillBuffer, cullingHandleLineBuffer, cullingHandleFillBuffer);
             RtsCullingRenderer.render(poseStack, lineBuffer, fillBuffer, cullingHandleLineBuffer, cullingHandleFillBuffer);
             BlueprintCaptureRenderer.renderBlueprintCaptureBox(
                     poseStack,

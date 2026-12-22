@@ -3,6 +3,7 @@ package com.rtsbuilding.rtsbuilding.client.screen.blueprint;
 import com.rtsbuilding.rtsbuilding.client.controller.ClientRtsController;
 import com.rtsbuilding.rtsbuilding.client.record.FluidEntry;
 import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintMaterialUiState;
+import com.rtsbuilding.rtsbuilding.uicore.blueprint.BlueprintMissingSummary;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -15,6 +16,7 @@ import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidType;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -74,6 +76,28 @@ final class BlueprintMaterialInspector {
         return out;
     }
 
+    /** 放置窗口用的缺口统计：材料缺口、生存无法放置的方块和未安装模组的方块合并计数。 */
+    static BlueprintMissingSummary missingSummary(BlueprintEntry entry, ClientRtsController controller) {
+        if (entry == null || !entry.error().isBlank()) {
+            return BlueprintMissingSummary.EMPTY;
+        }
+        List<BlueprintMissingSummary.Entry> out = new ArrayList<>();
+        for (MaterialLine line : materialLines(entry, controller)) {
+            out.add(new BlueprintMissingSummary.Entry(
+                    BuiltInRegistries.ITEM.getKey(line.preview().getItem()).toString(),
+                    line.label(), line.required() - line.available()));
+        }
+        if (!isCreativePlayer()) {
+            for (UnsupportedLine line : unsupportedBlockLines(entry)) {
+                out.add(new BlueprintMissingSummary.Entry("", line.label(), line.count()));
+            }
+        }
+        for (MissingBlueprintBlockLine line : missingBlueprintBlockLines(entry)) {
+            out.add(new BlueprintMissingSummary.Entry("", line.blockId(), line.count()));
+        }
+        return BlueprintMissingSummary.of(out);
+    }
+
     static List<UnsupportedLine> unsupportedBlockLines(BlueprintEntry entry) {
         if (entry == null || entry.unsupportedBlocks().isEmpty()) {
             return List.of();
@@ -116,7 +140,10 @@ final class BlueprintMaterialInspector {
                         BlueprintMaterialUiState.Tone.MISSING));
             }
         }
-        for (MaterialLine line : materialLines(entry, controller)) {
+        List<MaterialLine> materials = materialLines(entry, controller);
+        // 稳定排序：缺料行提到最前，其余保持蓝图原有顺序。
+        materials.sort(Comparator.comparing(line -> line.available() >= line.required()));
+        for (MaterialLine line : materials) {
             boolean enough = line.available() >= line.required();
             out.add(new DetailLine(
                     line.preview(),
@@ -268,16 +295,25 @@ final class BlueprintMaterialInspector {
         if (isCreativePlayer()) {
             return Long.MAX_VALUE;
         }
-        long total = controller == null ? 0L : controller.getStorageTotalCount(itemId);
+        long stored = controller == null ? 0L : controller.getStorageTotalCount(itemId);
+        long carried = 0L;
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player != null && item != null && item != Items.AIR) {
             for (ItemStack stack : minecraft.player.getInventory().items) {
                 if (!stack.isEmpty() && stack.getItem() == item) {
-                    total = saturatedAdd(total, stack.getCount());
+                    carried = saturatedAdd(carried, stack.getCount());
                 }
             }
         }
-        return total;
+        return combineAvailable(stored, carried);
+    }
+
+    /**
+     * 服务端的库存总数快照在 RTS 界面里已经包含玩家主背包，再相加会把背包算两遍、少报缺口。
+     * 取较大值只在快照尚未到达时用本地背包兜底。
+     */
+    static long combineAvailable(long storageSnapshotTotal, long carriedInventory) {
+        return Math.max(Math.max(0L, storageSnapshotTotal), Math.max(0L, carriedInventory));
     }
 
     private static long availableWaterBuckets(ClientRtsController controller) {

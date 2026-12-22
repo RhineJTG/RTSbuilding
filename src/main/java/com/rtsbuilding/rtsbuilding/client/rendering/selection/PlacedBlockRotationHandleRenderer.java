@@ -140,18 +140,25 @@ public final class PlacedBlockRotationHandleRenderer {
             Vec3 second,
             Color color,
             float alpha) {
+        // 线条着色器沿法线方向撑出线宽，法线必须是这条线自己的单位方向。
+        Vec3 direction = second.subtract(first).normalize();
+        float normalX = (float) direction.x;
+        float normalY = (float) direction.y;
+        float normalZ = (float) direction.z;
         buffer.addVertex(
                         poseStack.last(),
                         (float) first.x,
                         (float) first.y,
                         (float) first.z)
-                .setColor(color.r(), color.g(), color.b(), alpha);
+                .setColor(color.r(), color.g(), color.b(), alpha)
+                .setNormal(poseStack.last(), normalX, normalY, normalZ);
         buffer.addVertex(
                         poseStack.last(),
                         (float) second.x,
                         (float) second.y,
                         (float) second.z)
-                .setColor(color.r(), color.g(), color.b(), alpha);
+                .setColor(color.r(), color.g(), color.b(), alpha)
+                .setNormal(poseStack.last(), normalX, normalY, normalZ);
     }
 
     private static Color axisColor(Vec3 planeNormal, boolean hovered) {

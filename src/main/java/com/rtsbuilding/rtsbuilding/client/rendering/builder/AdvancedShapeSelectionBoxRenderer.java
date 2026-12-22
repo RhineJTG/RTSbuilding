@@ -19,11 +19,15 @@ import net.minecraft.world.phys.AABB;
  * 具体方块预览仍由 {@link ShapeGhostRenderer} 按建造或破坏语义分别绘制。</p>
  */
 public final class AdvancedShapeSelectionBoxRenderer {
+    /** 建造没有逐方块红框兜底，填充要比破坏包络（0.10）略重，单靠它也能看清范围。 */
+    private static final float BUILD_FILL_ALPHA = 0.16F;
+    private static final float BUILD_LINE_ALPHA = 0.82F;
+
     private AdvancedShapeSelectionBoxRenderer() {
     }
 
     public static void render(Minecraft minecraft, PoseStack poseStack,
-            VertexConsumer handleLineBuffer, VertexConsumer handleFillBuffer) {
+            VertexConsumer rangeFillBuffer, VertexConsumer handleLineBuffer, VertexConsumer handleFillBuffer) {
         if (!(minecraft.screen instanceof BuilderScreen screen)) {
             return;
         }
@@ -42,12 +46,18 @@ public final class AdvancedShapeSelectionBoxRenderer {
                 float red = UiThemeWorldColors.red(UiThemeWorldColors.SHAPE_SELECTION);
                 float green = UiThemeWorldColors.green(UiThemeWorldColors.SHAPE_SELECTION);
                 float blue = UiThemeWorldColors.blue(UiThemeWorldColors.SHAPE_SELECTION);
+                LevelRenderer.addChainedFilledBoxVertices(
+                        poseStack,
+                        rangeFillBuffer,
+                        outline.minX, outline.minY, outline.minZ,
+                        outline.maxX, outline.maxY, outline.maxZ,
+                        red, green, blue, BUILD_FILL_ALPHA);
                 LevelRenderer.renderLineBox(
                         poseStack,
                         handleLineBuffer,
                         outline.minX, outline.minY, outline.minZ,
                         outline.maxX, outline.maxY, outline.maxZ,
-                        red, green, blue, 0.82F);
+                        red, green, blue, BUILD_LINE_ALPHA);
             }
             if (!screen.isAdvancedShapeMode()) {
                 return;

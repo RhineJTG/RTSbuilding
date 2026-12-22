@@ -59,6 +59,8 @@ public final class BlueprintWindowPanel extends RtsWindowPanel {
     private static final int DETAILS_BUTTON_W = BlueprintWindowLayout.DETAILS_BUTTON_W;
     private static final int STATUS_H = BlueprintWindowLayout.STATUS_H;
 
+    private final BlueprintMissingSection missing = new BlueprintMissingSection();
+
     private WindowTextBox sizeXInput;
     private WindowTextBox sizeYInput;
     private WindowTextBox sizeZInput;
@@ -95,6 +97,7 @@ public final class BlueprintWindowPanel extends RtsWindowPanel {
         if (!wasOpen) {
             setOpen(true);
         }
+        this.missing.refresh(this.controller);
         fitWindowToBlueprintMode();
         if (!wasOpen) {
             markBroughtToFront();
@@ -195,8 +198,18 @@ public final class BlueprintWindowPanel extends RtsWindowPanel {
                 w - SECTION_PAD * 2,
                 this.posXInput, this.posYInput, this.posZInput,
                 this.posPlusButtons, this.posMinusButtons, pinned, false);
+        y += BlueprintWindowLayout.POSITION_H + GAP;
 
-        if (pinned) {
+        boolean missingListed = this.missing.render(g, this.screen, chromeCanvas(g), x, y, w);
+        if (!missingListed && !this.missing.isEmpty()) {
+            // 屏幕太矮放不下清单时，至少在状态栏保留缺口总数。
+            renderStatusLines(g, x, statusY, w,
+                    this.missing.title(),
+                    Component.translatable(pinned
+                            ? "screen.rtsbuilding.blueprints.status.ready_to_build"
+                            : "screen.rtsbuilding.blueprints.placement_window_hint"),
+                    BlueprintWindowStyle.WARNING_TEXT.toArgb());
+        } else if (pinned) {
             renderStatusLines(g, x, statusY, w,
                     Component.translatable("screen.rtsbuilding.blueprints.status.ready_to_build"),
                     Component.translatable("screen.rtsbuilding.blueprints.status.ready_to_build_controls"),
@@ -714,7 +727,8 @@ public final class BlueprintWindowPanel extends RtsWindowPanel {
     }
 
     private int preferredWindowHeight() {
-        return BlueprintUiStateAdapter.snapshot().isCapture() ? CAPTURE_PANEL_H : PLACEMENT_PANEL_H;
+        return BlueprintUiStateAdapter.snapshot().isCapture() ? CAPTURE_PANEL_H
+                : PLACEMENT_PANEL_H + this.missing.height(this.screen);
     }
 
     private void fitWindowToBlueprintMode() {

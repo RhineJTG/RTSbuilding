@@ -49,7 +49,40 @@ public final class BlueprintWindowLayout {
     public static final int NAME_BUTTON_TEXT_INSET = 6;
     public static final int NAME_BUTTON_TEXT_TOP = 3;
 
+    public static final int MISSING_TITLE_TOP = 6;
+    public static final int MISSING_ROWS_TOP = 18;
+    public static final int MISSING_ROW_H = 18;
+    public static final int MISSING_ROW_TEXT_TOP = 4;
+    public static final int MISSING_NAME_LEFT = 20;
+    public static final int MISSING_NAME_MIN_W = 24;
+    public static final int MISSING_COUNT_GAP = 6;
+    public static final int MISSING_ICON_INSET = 1;
+    public static final int MISSING_ICON_CENTER = 8;
+    public static final int MISSING_ICON_END = 15;
+    public static final int MISSING_BOTTOM_PAD = 4;
+    public static final int MISSING_SCREEN_MARGIN = 8;
+    public static final int MISSING_MAX_LINES = 6;
+
     private BlueprintWindowLayout() {
+    }
+
+    /**
+     * 放置窗“缺少方块”区：没有缺口时不占高度，窗口保持原尺寸；放不下全部条目时最后一行改为剩余类数。
+     *
+     * @param types       缺少的种类数
+     * @param spareHeight 屏幕在窗口基础高度之外还能让出的高度
+     */
+    public static MissingSection missingSection(int types, int spareHeight) {
+        int titleOnly = MISSING_ROWS_TOP + MISSING_BOTTOM_PAD;
+        if (types <= 0 || spareHeight < titleOnly) {
+            return new MissingSection(0, 0, false);
+        }
+        int lines = Math.min(MISSING_MAX_LINES, (spareHeight - titleOnly) / MISSING_ROW_H);
+        if (types <= lines) {
+            return new MissingSection(titleOnly + types * MISSING_ROW_H, types, false);
+        }
+        boolean showMore = lines >= 2;
+        return new MissingSection(titleOnly + lines * MISSING_ROW_H, showMore ? lines - 1 : lines, showMore);
     }
 
     public static Geometry geometry(boolean capture, int contentX, int contentY,
@@ -96,6 +129,17 @@ public final class BlueprintWindowLayout {
             this.footerY = footerY;
             this.actionY = actionY;
             this.statusY = statusY;
+        }
+    }
+
+    public static final class MissingSection {
+        public final int height, rows;
+        public final boolean showMore;
+
+        private MissingSection(int height, int rows, boolean showMore) {
+            this.height = height;
+            this.rows = rows;
+            this.showMore = showMore;
         }
     }
 

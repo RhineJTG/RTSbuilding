@@ -51,4 +51,44 @@ class BlueprintWindowLayoutTest {
         assertEquals(273, wide.listH);
         assertEquals(2, wide.columns());
     }
+
+    @Test
+    void missingSectionTakesNoSpaceWhenNothingIsMissing() {
+        assertEquals(0, BlueprintWindowLayout.missingSection(0, 500).height);
+    }
+
+    @Test
+    void missingSectionListsEverythingThatFitsAndSummarisesTheRest() {
+        BlueprintWindowLayout.MissingSection all = BlueprintWindowLayout.missingSection(6, 500);
+        assertEquals(6, all.rows);
+        assertEquals(false, all.showMore);
+        assertEquals(130, all.height);
+
+        BlueprintWindowLayout.MissingSection overflow = BlueprintWindowLayout.missingSection(20, 500);
+        assertEquals(5, overflow.rows);
+        assertEquals(true, overflow.showMore);
+        assertEquals(130, overflow.height);
+    }
+
+    @Test
+    void missingSectionNeverExceedsTheSpareScreenHeight() {
+        for (int spare = -50; spare < 200; spare++) {
+            BlueprintWindowLayout.MissingSection section = BlueprintWindowLayout.missingSection(9, spare);
+            assertEquals(true, section.height <= Math.max(0, spare), "spare=" + spare);
+        }
+        assertEquals(0, BlueprintWindowLayout.missingSection(9, 21).height);
+        assertEquals(22, BlueprintWindowLayout.missingSection(9, 22).height);
+    }
+
+    @Test
+    void missingSectionFitsBetweenPositionRowsAndStatusBar() {
+        BlueprintWindowLayout.MissingSection section = BlueprintWindowLayout.missingSection(4, 500);
+        // RtsWindowPanel 的标题栏和边框共占 21 像素。
+        BlueprintWindowLayout.Geometry layout = BlueprintWindowLayout.geometry(false, 0, 0,
+                BlueprintWindowLayout.PLACEMENT_W - 2,
+                BlueprintWindowLayout.PLACEMENT_H + section.height - 21);
+        int top = layout.y + BlueprintWindowLayout.SELECTOR_H + BlueprintWindowLayout.GAP
+                + BlueprintWindowLayout.POSITION_H + BlueprintWindowLayout.GAP;
+        assertEquals(true, top + section.height <= layout.statusY - 8);
+    }
 }
