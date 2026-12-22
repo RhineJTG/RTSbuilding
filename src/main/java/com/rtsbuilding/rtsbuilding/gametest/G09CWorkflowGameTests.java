@@ -129,7 +129,7 @@ public final class G09CWorkflowGameTests {
     }
 
     /** 补料事件只能唤醒等待资源；手动 PAUSED 的真实快照必须保持暂停，显式恢复后才可继续。 */
-    @GameTest(template = EMPTY_TEMPLATE, timeoutTicks = 220, batch = "g09c_server")
+    @GameTest(template = EMPTY_TEMPLATE, timeoutTicks = 2_000, batch = "g09c_server")
     public static void manualPauseBlocksResourceWakeUntilExplicitResume(GameTestHelper helper) {
         BlockPos supportRel = new BlockPos(2, 1, 2);
         BlockPos targetRel = supportRel.above();
@@ -140,14 +140,16 @@ public final class G09CWorkflowGameTests {
         RtsWorkflowToken token = startWorkflow(player, RtsWorkflowType.PLACE_SINGLE);
         TaskSnapshot admitted = queuePlacement(helper, player, session, token, false, supportRel);
 
-        helper.runAfterDelay(20, () -> {
-            var coordinator = TaskPersistenceRuntime.INSTANCE.coordinator();
+        // 后台存档确认按实际 I/O 完成，GameTest 则可能以远高于 20 TPS 的速度运行。
+        // 给两次真实落盘留出时间。等待阶段只读取状态，暂停、补料与恢复各执行一次。
+        var coordinator = TaskPersistenceRuntime.INSTANCE.coordinator();
+        helper.startSequence().thenWaitUntil(() -> {
             TaskSnapshot waiting = coordinator.query().findByWorkflow(
                     player.getUUID(), player.serverLevel().dimension().location().toString(), token.entryId())
                     .orElseThrow();
             helper.assertTrue(waiting.state() == TaskLifecycleState.WAITING_RESOURCE,
                     "a real placement with no material must enter WAITING_RESOURCE");
-
+        }).thenExecute(() -> {
             helper.assertTrue(RtsTaskEngine.INSTANCE.setWorkflowPaused(player, token.entryId(), true),
                     "manual pause must update the authoritative durable task");
             TaskSnapshot paused = coordinator.query().findByWorkflow(
@@ -171,24 +173,22 @@ public final class G09CWorkflowGameTests {
                     .orElseThrow();
             helper.assertTrue(queued.state() == TaskLifecycleState.QUEUED,
                     "explicit resume must transition the task back to QUEUED");
-
-            helper.runAfterDelay(40, () -> {
-                helper.assertBlockPresent(Blocks.DIRT, targetRel);
-                // 终态落盘后允许快照转成回执；不能把正常清理误报成任务丢失。
-                var terminal = coordinator.query().get(admitted.id());
-                var receipt = coordinator.query().receipt(admitted.id());
-                helper.assertTrue(terminal.isPresent() != receipt.isPresent(),
-                        "同一任务必须只保留一份终态快照或持久化回执");
-                TaskLifecycleState finalState = terminal.map(TaskSnapshot::state)
-                        .orElseGet(() -> receipt.orElseThrow().terminalState());
-                helper.assertTrue(finalState == TaskLifecycleState.COMPLETED,
-                        "显式恢复后必须真正完成，不能以取消或失败冒充终态成功");
-                helper.assertTrue(player.getInventory().countItem(Items.DIRT) == 0,
-                        "恢复放置必须恰好消耗提供的一个方块");
-                RtsServerGameTests.stopPlayers(player);
-                helper.succeed();
-            });
-        });
+        }).thenWaitUntil(() -> {
+            helper.assertBlockPresent(Blocks.DIRT, targetRel);
+            // 终态落盘后允许快照转成回执；不能把正常清理误报成任务丢失。
+            var terminal = coordinator.query().get(admitted.id());
+            var receipt = coordinator.query().receipt(admitted.id());
+            helper.assertTrue(terminal.isPresent() != receipt.isPresent(),
+                    "同一任务必须只保留一份终态快照或持久化回执");
+            TaskLifecycleState finalState = terminal.map(TaskSnapshot::state)
+                    .orElseGet(() -> receipt.orElseThrow().terminalState());
+            helper.assertTrue(finalState == TaskLifecycleState.COMPLETED,
+                    "显式恢复后必须真正完成，不能以取消或失败冒充终态成功");
+        }).thenExecute(() -> {
+            helper.assertTrue(player.getInventory().countItem(Items.DIRT) == 0,
+                    "恢复放置必须恰好消耗提供的一个方块");
+            RtsServerGameTests.stopPlayers(player);
+        }).thenSucceed();
     }
 
     /**
