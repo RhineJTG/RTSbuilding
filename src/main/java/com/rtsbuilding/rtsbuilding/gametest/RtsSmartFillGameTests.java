@@ -42,7 +42,10 @@ public final class RtsSmartFillGameTests {
     private RtsSmartFillGameTests() {
     }
 
-    @GameTest(template = EMPTY_TEMPLATE, timeoutTicks = 160, batch = "smart_fill")
+    // 加速的 GameTest tick 可能先于磁盘确认跑完。仅持久化放置测试使用此等待上限。
+    private static final int PLACEMENT_TIMEOUT_TICKS = 2_000;
+
+    @GameTest(template = EMPTY_TEMPLATE, timeoutTicks = PLACEMENT_TIMEOUT_TICKS, batch = "smart_fill")
     public static void boundedHoleIsReplannedPlacedAndUndoable(GameTestHelper helper) {
         List<BlockPos> cavity = buildBoundedCavity(helper);
         BlockPos clickedRel = new BlockPos(9, 3, 7);
@@ -58,10 +61,13 @@ public final class RtsSmartFillGameTests {
         helper.assertValueEqual(cavity.size(), result.targetCount(),
                 "服务端重规划应得到完整的 3x3 洞穴目标");
 
-        helper.succeedWhen(() -> {
+        helper.startSequence().thenWaitUntil(() -> {
+            helper.assertTrue(!RtsServerGameTests.hasActiveTask(player, TaskType.PLACEMENT),
+                    "智能填坑任务尚未完成");
             for (BlockPos target : cavity) {
                 helper.assertBlockPresent(Blocks.STONE, target);
             }
+        }).thenExecute(() -> {
             helper.assertBlockPresent(Blocks.GOLD_BLOCK, untouchedRel);
             helper.assertTrue(ServerHistoryManager.executeUndo(player) > 0,
                     "智能填坑必须复用普通放置历史并可由 Ctrl+Z 撤销");
@@ -69,10 +75,10 @@ public final class RtsSmartFillGameTests {
                 helper.assertBlockPresent(Blocks.AIR, target);
             }
             RtsServerGameTests.stopPlayers(player);
-        });
+        }).thenSucceed();
     }
 
-    @GameTest(template = EMPTY_TEMPLATE, timeoutTicks = 200, batch = "smart_fill")
+    @GameTest(template = EMPTY_TEMPLATE, timeoutTicks = PLACEMENT_TIMEOUT_TICKS, batch = "smart_fill")
     public static void survivalFillConsumesAndUndoRefundsLinkedStorage(GameTestHelper helper) {
         List<BlockPos> cavity = buildBoundedCavity(helper);
         BlockPos chestRel = new BlockPos(3, 1, 3);
@@ -95,12 +101,13 @@ public final class RtsSmartFillGameTests {
         helper.assertTrue(result.queued() && result.targetCount() == cavity.size(),
                 "生存智能填坑应把服务端重规划结果交给正式放置任务");
 
-        helper.succeedWhen(() -> {
+        helper.startSequence().thenWaitUntil(() -> {
             helper.assertTrue(!RtsServerGameTests.hasActiveTask(player, TaskType.PLACEMENT),
                     "生存智能填坑任务尚未完成");
             for (BlockPos target : cavity) {
                 helper.assertBlockPresent(Blocks.STONE, target);
             }
+        }).thenExecute(() -> {
             helper.assertValueEqual(0, countChestItem(chest, Items.STONE),
                     "生存智能填坑必须从 linked storage 精确消耗材料");
             helper.assertTrue(ServerHistoryManager.executeUndo(player) > 0,
@@ -111,7 +118,7 @@ public final class RtsSmartFillGameTests {
             helper.assertValueEqual(cavity.size(), countChestItem(chest, Items.STONE),
                     "生存撤回必须把智能填坑材料退回 linked storage");
             RtsServerGameTests.stopPlayers(player);
-        });
+        }).thenSucceed();
     }
 
     @GameTest(template = EMPTY_TEMPLATE, timeoutTicks = 80, batch = "smart_fill")
