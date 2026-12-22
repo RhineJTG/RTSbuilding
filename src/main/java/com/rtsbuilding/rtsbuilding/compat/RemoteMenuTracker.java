@@ -3,6 +3,7 @@ package com.rtsbuilding.rtsbuilding.compat;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 import java.util.UUID;
@@ -38,7 +39,7 @@ public final class RemoteMenuTracker {
             clearServer(player);
             return;
         }
-        markServerSession(player, menu);
+        markServerSession(player, menu, null);
     }
 
     /**
@@ -47,13 +48,16 @@ public final class RemoteMenuTracker {
      * <p>这里故意不要求菜单出现在显式兼容名单中。服务端每 tick 的距离校验是所有
      * {@link AbstractContainerMenu} 的共同关门点；按真实菜单对象跟踪，既能覆盖未知模组菜单，
      * 又不会因为容器 ID 在稍后被复用而错误放行另一个本地菜单。
+     *
+     * @param target 菜单背后的方块目标；目标消失后不再豁免。为 {@code null} 时只按菜单对象跟踪
      */
-    public void markServerSession(ServerPlayer player, AbstractContainerMenu menu) {
+    public void markServerSession(
+            ServerPlayer player, AbstractContainerMenu menu, @Nullable RemoteMenuTarget target) {
         if (player == null || menu == null) {
             clearServer(player);
             return;
         }
-        this.serverMenus.put(player.getUUID(), new TrackedServerMenu(menu.containerId, menu));
+        this.serverMenus.put(player.getUUID(), new TrackedServerMenu(menu.containerId, menu, target));
     }
 
     public void clearServer(ServerPlayer player) {
@@ -96,15 +100,31 @@ public final class RemoteMenuTracker {
 
     /** 仅供服务端统一的菜单关闭闸门查询；不依赖第三方菜单类型白名单。 */
     public boolean isTrackedServerSession(AbstractContainerMenu menu, ServerPlayer player) {
+        TrackedServerMenu tracked = findTracked(menu, player);
+        return tracked != null && tracked.targetAlive();
+    }
+
+    /** 菜单确由 RTS 打开，但背后的方块已经消失：必须关闭，不能再信任菜单自己的校验结果。 */
+    public boolean isServerTargetLost(AbstractContainerMenu menu, ServerPlayer player) {
+        TrackedServerMenu tracked = findTracked(menu, player);
+        return tracked != null && !tracked.targetAlive();
+    }
+
+    @Nullable
+    private TrackedServerMenu findTracked(AbstractContainerMenu menu, ServerPlayer player) {
         if (menu == null || player == null) {
-            return false;
+            return null;
         }
         TrackedServerMenu tracked = this.serverMenus.get(player.getUUID());
         return tracked != null
                 && tracked.containerId() == menu.containerId
-                && tracked.menu() == menu;
+                && tracked.menu() == menu ? tracked : null;
     }
 
-    private record TrackedServerMenu(int containerId, AbstractContainerMenu menu) {
+    private record TrackedServerMenu(
+            int containerId, AbstractContainerMenu menu, @Nullable RemoteMenuTarget target) {
+        private boolean targetAlive() {
+            return this.target == null || this.target.isAlive();
+        }
     }
 }

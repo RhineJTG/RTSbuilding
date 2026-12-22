@@ -32,6 +32,8 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.neoforged.neoforge.fluids.FluidType;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 
@@ -224,7 +226,7 @@ public final class BlueprintTickPipe {
                 level, plan.target(), plan.state(),
                 extracted.isEmpty() ? ItemStack.EMPTY : extracted.getFirst());
         BlockPlacer.trackPlaced(level, plan.target(), player);
-        for (Item item : plan.items()) {
+        for (Item item : new LinkedHashSet<>(plan.items())) {
             ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
             if (id != null) service.noteBlockPlaced(player, plan.target(), id.toString());
         }
@@ -264,7 +266,10 @@ public final class BlueprintTickPipe {
             }
             return false;
         }
-        for (Item item : plan.items()) if (service.countMaterial(player, item) <= 0) return false;
+        // items() 按数量重复同一物品，因此必须逐种比较需求数，不能只看“有没有”。
+        for (Item item : new LinkedHashSet<>(plan.items())) {
+            if (service.countMaterial(player, item) < Collections.frequency(plan.items(), item)) return false;
+        }
         return true;
     }
 

@@ -1,5 +1,6 @@
 package com.rtsbuilding.rtsbuilding.common.blueprint.material;
 
+import com.rtsbuilding.rtsbuilding.common.placement.BlockStateItemCount;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -8,6 +9,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -20,6 +22,7 @@ public final class BlueprintMaterialResolver {
     private BlueprintMaterialResolver() {
     }
 
+    /** 每个元素代表一个物品；双层台阶、多层雪等状态会按实际数量重复同一 ID。 */
     public static List<ResourceLocation> materialItemIds(BlockState state) {
         Item item = materialItem(state);
         if (item == Items.AIR) {
@@ -29,7 +32,7 @@ public final class BlueprintMaterialResolver {
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
             return List.of();
         }
-        return List.of(id);
+        return Collections.nCopies(BlockStateItemCount.of(state), id);
     }
 
     public static Item materialItem(BlockState state) {

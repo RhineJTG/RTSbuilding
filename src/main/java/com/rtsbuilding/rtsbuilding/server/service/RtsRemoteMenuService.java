@@ -1,6 +1,7 @@
 package com.rtsbuilding.rtsbuilding.server.service;
 
 import com.rtsbuilding.rtsbuilding.RtsbuildingMod;
+import com.rtsbuilding.rtsbuilding.compat.RemoteMenuTarget;
 import com.rtsbuilding.rtsbuilding.compat.remote.RtsRemoteMenuCompat;
 import com.rtsbuilding.rtsbuilding.network.storage.S2CRtsRemoteMenuHintPayload;
 import com.rtsbuilding.rtsbuilding.server.camera.RtsCameraManager;
@@ -27,6 +28,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+
+import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
 import java.util.Optional;
@@ -77,6 +80,12 @@ public final class RtsRemoteMenuService {
     }
 
     public static void relaxOpenedMenuValidation(AbstractContainerMenu menu) {
+        relaxOpenedMenuValidation(menu, null);
+    }
+
+    /** 替换后的校验只忽略距离；{@code target} 消失后立即失效，不必等到下一次玩家 tick。 */
+    private static void relaxOpenedMenuValidation(
+            AbstractContainerMenu menu, @Nullable RemoteMenuTarget target) {
         if (menu == null || RtsRemoteMenuCompat.isRemoteMenuPersistenceDisabledForProbe()) {
             return;
         }
@@ -92,7 +101,7 @@ public final class RtsRemoteMenuService {
                         Object current = field.get(menu);
                         if (current instanceof ContainerLevelAccess access
                                 && !(access instanceof RelaxedContainerLevelAccess)) {
-                            field.set(menu, new RelaxedContainerLevelAccess(access));
+                            field.set(menu, new RelaxedContainerLevelAccess(access, target));
                         } else if (current == null) {
                             field.set(menu, ContainerLevelAccess.NULL);
                         }
@@ -102,7 +111,7 @@ public final class RtsRemoteMenuService {
                     if (fieldType == Container.class && !preserveContainerIdentity) {
                         Object current = field.get(menu);
                         if (current instanceof Container delegate && !(delegate instanceof AlwaysValidContainer)) {
-                            field.set(menu, new AlwaysValidContainer(delegate));
+                            field.set(menu, new AlwaysValidContainer(delegate, target));
                         }
                     }
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
@@ -125,8 +134,10 @@ public final class RtsRemoteMenuService {
             session.transfer.remoteMenuContainerId = remoteMenu.containerId;
             session.transfer.remoteMenuPos = pos == null ? null : pos.immutable();
         }
-        relaxOpenedMenuValidation(remoteMenu);
-        RtsRemoteMenuCompat.markServerRemoteMenuSession(player, remoteMenu);
+        RemoteMenuTarget target = player == null
+                ? null : RemoteMenuTarget.capture(player.serverLevel(), pos, remoteMenu);
+        relaxOpenedMenuValidation(remoteMenu, target);
+        RtsRemoteMenuCompat.markServerRemoteMenuSession(player, remoteMenu, target);
     }
 
     public static void clearValidation(ServerPlayer player, RtsStorageSession session) {
@@ -224,9 +235,12 @@ public final class RtsRemoteMenuService {
 
     private static final class AlwaysValidContainer implements Container {
         private final Container delegate;
+        @Nullable
+        private final RemoteMenuTarget target;
 
-        private AlwaysValidContainer(Container delegate) {
+        private AlwaysValidContainer(Container delegate, @Nullable RemoteMenuTarget target) {
             this.delegate = delegate;
+            this.target = target;
         }
 
         @Override
@@ -271,7 +285,7 @@ public final class RtsRemoteMenuService {
 
         @Override
         public boolean stillValid(net.minecraft.world.entity.player.Player player) {
-            return true;
+            return this.target == null || this.target.isAlive();
         }
 
         @Override
@@ -297,15 +311,20 @@ public final class RtsRemoteMenuService {
 
     private static final class RelaxedContainerLevelAccess implements ContainerLevelAccess {
         private final ContainerLevelAccess delegate;
+        @Nullable
+        private final RemoteMenuTarget target;
 
-        private RelaxedContainerLevelAccess(ContainerLevelAccess delegate) {
+        private RelaxedContainerLevelAccess(
+                ContainerLevelAccess delegate, @Nullable RemoteMenuTarget target) {
             this.delegate = delegate == null ? ContainerLevelAccess.NULL : delegate;
+            this.target = target;
         }
 
         @Override
         public <T> Optional<T> evaluate(BiFunction<Level, BlockPos, T> evaluator) {
             Optional<T> result = this.delegate.evaluate(evaluator);
-            if (result.isPresent() && result.get() instanceof Boolean) {
+            if (result.isPresent() && result.get() instanceof Boolean
+                    && (this.target == null || this.target.isAlive())) {
                 @SuppressWarnings("unchecked")
                 T forcedTrue = (T) Boolean.TRUE;
                 return Optional.of(forcedTrue);

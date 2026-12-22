@@ -24,7 +24,9 @@ abstract class ServerPlayerRemoteMenuMixin {
             require = 0)
     private boolean rtsbuilding$keepTrackedRemoteMenuOpen(boolean original) {
         ServerPlayer player = (ServerPlayer) (Object) this;
-        return original || RtsRemoteMenuCompat.shouldKeepServerRemoteMenuOpen(player.containerMenu, player);
+        // 只豁免距离；目标方块已经消失时必须关窗，否则可从失效的方块实体里复制物品。
+        return (original || RtsRemoteMenuCompat.shouldKeepServerRemoteMenuOpen(player.containerMenu, player))
+                && !RtsRemoteMenuCompat.isServerRemoteMenuTargetLost(player.containerMenu, player);
     }
 
     /**

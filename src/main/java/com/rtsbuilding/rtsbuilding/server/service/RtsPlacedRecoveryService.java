@@ -208,7 +208,8 @@ public final class RtsPlacedRecoveryService {
                 level, targetPos, brokenStorageIdentity);
     }
 
-    private static ItemStack createInternalSilkTouchTool(ServerLevel level) {
+    /** 只用于计算或触发掉落的内部精准采集工具，绝不能交给玩家。 */
+    public static ItemStack createInternalSilkTouchTool(ServerLevel level) {
         ItemStack tool = new ItemStack(Items.NETHERITE_PICKAXE);
         tool.enchant(level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
                 .getOrThrow(Enchantments.SILK_TOUCH), 1);

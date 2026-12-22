@@ -1,8 +1,10 @@
 package com.rtsbuilding.rtsbuilding.common.blueprint.sanitize;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 
 import java.util.Locale;
 
@@ -81,6 +83,11 @@ public final class BlueprintBlockEntitySanitizer {
     private static boolean shouldDropBlueprintKey(String key) {
         String normalized = key == null ? "" : key.toLowerCase(Locale.ROOT);
         return normalized.equals("items")
+                // 数据组件可携带 container_loot 等内容，方块再次破坏时会复制到掉落物上。
+                || normalized.equals("components")
+                || normalized.equals("sherds")
+                || normalized.equals("bees")
+                || normalized.equals("loot_table")
                 || normalized.equals("inventory")
                 || normalized.equals("inventories")
                 || normalized.equals("stacks")
@@ -131,9 +138,19 @@ public final class BlueprintBlockEntitySanitizer {
                 || normalized.equals("filteredtext4");
     }
 
+    /** 1.21 的物品编码允许省略 count（默认 1），因此不能只靠数量字段识别物品栈。 */
     private static boolean looksLikeItemStack(CompoundTag tag) {
-        return tag.contains("id", Tag.TAG_STRING)
-                && (hasNumeric(tag, "count") || hasNumeric(tag, "Count"));
+        if (!tag.contains("id", Tag.TAG_STRING)) {
+            return false;
+        }
+        return hasNumeric(tag, "count") || hasNumeric(tag, "Count")
+                || tag.contains("components", Tag.TAG_COMPOUND)
+                || isRegisteredItem(tag.getString("id"));
+    }
+
+    private static boolean isRegisteredItem(String rawId) {
+        ResourceLocation id = ResourceLocation.tryParse(rawId);
+        return id != null && BuiltInRegistries.ITEM.containsKey(id);
     }
 
     private static boolean looksLikeFluidStack(CompoundTag tag) {

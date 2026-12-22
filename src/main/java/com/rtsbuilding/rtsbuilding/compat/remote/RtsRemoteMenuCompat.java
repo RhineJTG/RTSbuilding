@@ -1,10 +1,12 @@
 package com.rtsbuilding.rtsbuilding.compat.remote;
 
+import com.rtsbuilding.rtsbuilding.compat.RemoteMenuTarget;
 import com.rtsbuilding.rtsbuilding.compat.RemoteMenuTracker;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
+import org.jetbrains.annotations.Nullable;
 
 public final class RtsRemoteMenuCompat {
     private static final RemoteMenuTracker TRACKER = new RemoteMenuTracker(RtsRemoteMenuCompat::isSupportedRemoteMenu);
@@ -77,8 +79,9 @@ public final class RtsRemoteMenuCompat {
     }
 
     /** 记录生产交互链打开的任意菜单，供服务端统一 stillValid 闸门使用。 */
-    public static void markServerRemoteMenuSession(ServerPlayer player, AbstractContainerMenu menu) {
-        TRACKER.markServerSession(player, menu);
+    public static void markServerRemoteMenuSession(
+            ServerPlayer player, AbstractContainerMenu menu, @Nullable RemoteMenuTarget target) {
+        TRACKER.markServerSession(player, menu, target);
     }
 
     public static void clearServerRemoteMenu(ServerPlayer player) {
@@ -113,6 +116,12 @@ public final class RtsRemoteMenuCompat {
             return false;
         }
         return TRACKER.isTrackedServerSession(menu, serverPlayer);
+    }
+
+    /** RTS 打开的菜单，其背后的方块已被破坏或卸载。 */
+    public static boolean isServerRemoteMenuTargetLost(AbstractContainerMenu menu, Player player) {
+        return player instanceof ServerPlayer serverPlayer
+                && TRACKER.isServerTargetLost(menu, serverPlayer);
     }
 
     public static boolean isLocalSophisticatedMenu(AbstractContainerMenu menu, Player player) {

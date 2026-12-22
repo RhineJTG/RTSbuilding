@@ -10,6 +10,7 @@ import com.rtsbuilding.rtsbuilding.server.data.PlacedBlockTrackerData;
 import com.rtsbuilding.rtsbuilding.server.protection.RtsClaimProtectionService;
 import com.rtsbuilding.rtsbuilding.server.progression.RtsFeature;
 import com.rtsbuilding.rtsbuilding.server.progression.RtsProgressionManager;
+import com.rtsbuilding.rtsbuilding.server.service.mining.RtsMiningValidator;
 import com.rtsbuilding.rtsbuilding.server.storage.resolver.RtsLinkedStorageResolver;
 import com.rtsbuilding.rtsbuilding.server.storage.session.RtsStorageSession;
 import com.rtsbuilding.rtsbuilding.server.task.RtsEffectAccumulator;
@@ -27,10 +28,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.GameMasterBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.CommonHooks;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -341,7 +344,13 @@ public final class RtsPlacementBatch {
     private static boolean prepareOverwriteConflict(
             ServerPlayer player, BlockPos pos, BlockState current, List<BlockPos> dropPositions) {
         var level = player.serverLevel();
+        if (!RtsLinkedStorageResolver.canAccessWorldTarget(player, pos)) return false;
         if (!RtsClaimProtectionService.canBreakBlock(player, pos, Direction.UP)) return false;
+        if (!player.isCreative() && !RtsMiningValidator.hasValidDestroySpeed(current, level, pos)) return false;
+        if (current.getBlock() instanceof GameMasterBlock && !player.canUseGameMasterBlocks()) return false;
+        // 与普通破坏一致地触发 BreakEvent，让其他领地/保护模组有机会拒绝。
+        if (CommonHooks.fireBlockBreak(
+                level, player.gameMode.getGameModeForPlayer(), player, pos, current).isCanceled()) return false;
 
         List<ItemStack> drops = Block.getDrops(current, level, pos, level.getBlockEntity(pos));
         level.destroyBlock(pos, false);

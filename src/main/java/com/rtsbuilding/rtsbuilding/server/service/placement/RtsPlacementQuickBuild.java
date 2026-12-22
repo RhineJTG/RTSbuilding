@@ -1,5 +1,6 @@
 package com.rtsbuilding.rtsbuilding.server.service.placement;
 
+import com.rtsbuilding.rtsbuilding.common.placement.BlockStateItemCount;
 import com.rtsbuilding.rtsbuilding.common.placement.PlacementStatePreset;
 import com.rtsbuilding.rtsbuilding.common.diagnostics.RtsOperationReason;
 import com.rtsbuilding.rtsbuilding.server.task.placement.PlacementExecutionResult;
@@ -124,9 +125,10 @@ public final class RtsPlacementQuickBuild {
         return new StatePlacementPlan(
                 item,
                 templateStack,
-                PlacementStatePreset.apply(
+                // 模板格已有同类台阶/蜡烛时会算出“叠加后”的状态，而每格只扣 1 个物品。
+                BlockStateItemCount.toSingleItem(PlacementStatePreset.apply(
                         RtsPlacementHelper.rotateState(state, job.rotateSteps()),
-                        job.statePreset()),
+                        job.statePreset())),
                 true,
                 sourceId.toString());
     }

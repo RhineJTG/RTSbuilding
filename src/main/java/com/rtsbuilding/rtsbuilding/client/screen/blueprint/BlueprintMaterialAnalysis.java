@@ -7,6 +7,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -158,7 +159,7 @@ final class BlueprintMaterialAnalysis {
 
     private static boolean hasAllItems(Map<ResourceLocation, Long> remainingItems, List<ResourceLocation> itemIds) {
         for (ResourceLocation id : itemIds) {
-            if (remainingItems.getOrDefault(id, 0L) <= 0L) {
+            if (remainingItems.getOrDefault(id, 0L) < Collections.frequency(itemIds, id)) {
                 return false;
             }
         }
