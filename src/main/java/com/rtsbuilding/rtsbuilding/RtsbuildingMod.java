@@ -9,6 +9,7 @@ import com.rtsbuilding.rtsbuilding.common.RtsItems;
 import com.rtsbuilding.rtsbuilding.common.RtsMenuTypes;
 import com.rtsbuilding.rtsbuilding.common.config.RtsServerConfigRawSnapshot;
 import com.rtsbuilding.rtsbuilding.gametest.MekanismToolsCompatibilityGameTests;
+import com.rtsbuilding.rtsbuilding.network.blueprint.BlueprintNetworkHandlers;
 import com.rtsbuilding.rtsbuilding.server.api.impl.RtsAPIImpl;
 import com.rtsbuilding.rtsbuilding.server.camera.RtsCameraManager;
 import com.rtsbuilding.rtsbuilding.server.data.SaveScheduler;
@@ -170,6 +171,7 @@ public class RtsbuildingMod {
         try {
             // 必须先于任何 durable task admission 读取；损坏时拒绝以空仓继续启动。
             TaskPersistenceRuntime.INSTANCE.start(event.getServer());
+            BlueprintNetworkHandlers.start();
         } catch (RuntimeException failure) {
             LOGGER.error("读取 durable task 仓库失败，服务器将 fail-closed 停止启动", failure);
             throw failure;
@@ -264,6 +266,7 @@ public class RtsbuildingMod {
          */
         @SubscribeEvent
         static void onServerStopping(ServerStoppingEvent event) {
+            BlueprintNetworkHandlers.stop();
             try {
                 for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
                     RtsTaskEngine.INSTANCE.preparePlayerDetach(player);
@@ -293,6 +296,7 @@ public class RtsbuildingMod {
          */
         @SubscribeEvent
         static void onServerStopped(ServerStoppedEvent event) {
+            BlueprintNetworkHandlers.stop();
             RuntimeException durableFailure = null;
             RtsWorkflowEngine.getInstance().stopTimeoutService();
             RtsCrossDimensionStorageWakeService.INSTANCE.clear(event.getServer());
@@ -454,6 +458,7 @@ public class RtsbuildingMod {
          */
         @SubscribeEvent
         static void onServerTick(ServerTickEvent.Post event) {
+            BlueprintNetworkHandlers.tick();
             // 驱动全局挖掘任务的每 Tick 消耗
             ServerTickOrchestrator.getInstance().tickMining(event.getServer());
             // Effect Barrier 先把最新 Session/Workflow 快照放入 DataCluster，再由统一调度器决定是否刷盘。

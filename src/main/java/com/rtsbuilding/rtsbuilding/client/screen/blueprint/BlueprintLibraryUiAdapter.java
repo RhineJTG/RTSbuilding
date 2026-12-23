@@ -13,7 +13,6 @@ import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -25,54 +24,53 @@ final class BlueprintLibraryUiAdapter {
     }
 
     static BlueprintLibraryUiState snapshot(ClientRtsController controller) {
-        return snapshot(controller, Set.of());
+        return snapshot(BlueprintPanel.libraryEntries().stream().map(BlueprintEntry::row).toList());
     }
 
-    /**
-     * 为当前可见行和已选详情生成材料统计，其余行只搬运轻量文件元数据。
-     * 这样搜索、按键和滚轮不会触发所有蓝图的逐方块扫描。
-     */
     static BlueprintLibraryUiState snapshotForViewport(ClientRtsController controller,
                                                         int listWidth, int listHeight) {
-        BlueprintLibraryUiState lightweight = snapshot(controller);
-        if (lightweight.captureLocked || lightweight.entries.isEmpty()) {
-            return lightweight;
+        List<BlueprintEntry> entries = BlueprintPanel.libraryEntries();
+        BlueprintLibraryUiState state = snapshot(entries.stream().map(BlueprintEntry::row).toList());
+        if (state.captureLocked || entries.isEmpty()) {
+            BlueprintPanel.showLibraryFiles(List.of());
+            return state;
         }
-        List<BlueprintLibraryUiEntry> filtered = lightweight.filteredEntries();
+        List<BlueprintLibraryUiEntry> filtered = state.filteredEntries();
         BlueprintLibraryLayout.VisibleWindow window = BlueprintLibraryLayout.visibleWindow(
-                filtered.size(), lightweight.scrollRows, listWidth, listHeight);
-        Set<String> detailedFiles = new HashSet<>();
-        for (int index = window.fromIndex; index < window.toIndex; index++) {
-            detailedFiles.add(filtered.get(index).fileName);
+                filtered.size(), state.scrollRows, listWidth, listHeight);
+        List<String> visible = filtered.subList(window.fromIndex, window.toIndex).stream()
+                .map(entry -> entry.fileName).toList();
+        BlueprintPanel.showLibraryFiles(visible);
+        Set<String> detailed = new HashSet<>(visible);
+        if (!state.selectedFileName.isBlank()) detailed.add(state.selectedFileName);
+
+        // 复用文件索引行；点击和滚动只使用这些行，不创建物品预览或检查库存。
+        List<BlueprintLibraryUiEntry> rows = new ArrayList<>(state.entries);
+        for (int i = 0; i < entries.size(); i++) {
+            BlueprintEntry entry = entries.get(i);
+            if (detailed.contains(entry.fileName()) && entry.materialAnalysis() != null) {
+                rows.set(i, detail(entry, controller));
+            }
         }
-        if (!lightweight.selectedFileName.isBlank()) {
-            detailedFiles.add(lightweight.selectedFileName);
-        }
-        return snapshot(controller, detailedFiles);
+        return new BlueprintLibraryUiState(rows, state.query, state.searchFocused, state.scrollRows,
+                state.selectedFileName, false, state.captureSaving, state.status, state.statusColor);
     }
 
-    private static BlueprintLibraryUiState snapshot(ClientRtsController controller,
-                                                     Set<String> detailedFiles) {
-        List<BlueprintLibraryUiEntry> rows = new ArrayList<>();
-        for (BlueprintEntry entry : BlueprintPanel.libraryEntries()) {
-            boolean detailed = detailedFiles.contains(entry.fileName());
-            BuildStats stats = detailed
-                    ? BlueprintMaterialInspector.buildStats(entry, controller)
-                    : new BuildStats(0, 0, 0, 0, 0, 0);
-            List<String> previewIds = new ArrayList<>();
-            if (detailed) {
-                for (ItemStack stack : entry.previewItems()) {
-                    if (!stack.isEmpty()) {
-                        previewIds.add(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-                    }
-                }
+    private static BlueprintLibraryUiEntry detail(BlueprintEntry entry, ClientRtsController controller) {
+        BuildStats stats = BlueprintMaterialInspector.buildStats(entry, controller);
+        List<String> previewIds = new ArrayList<>();
+        for (ItemStack stack : entry.previewItems()) {
+            if (!stack.isEmpty()) {
+                previewIds.add(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
             }
-            rows.add(new BlueprintLibraryUiEntry(
-                    entry.fileName(), entry.name(), entry.format().extension().toUpperCase(Locale.ROOT),
-                    entry.sizeText(), entry.blockCount(), stats.percent(),
-                    detailed ? BlueprintMaterialInspector.materialSummary(entry, controller, stats) : "",
-                    entry.error(), previewIds, entry.blueprint().name()));
         }
+        return new BlueprintLibraryUiEntry(
+                entry.fileName(), entry.name(), entry.row().format, entry.sizeText(), entry.blockCount(),
+                stats.percent(), BlueprintMaterialInspector.materialSummary(entry, controller, stats),
+                entry.error(), previewIds, entry.embeddedName());
+    }
+
+    private static BlueprintLibraryUiState snapshot(List<BlueprintLibraryUiEntry> rows) {
         BlueprintEntry selected = BlueprintPanel.librarySelectedEntry();
         return new BlueprintLibraryUiState(rows, BlueprintPanel.libraryQuery(),
                 BlueprintPanel.librarySearchFocused(), BlueprintPanel.libraryScrollRows(),

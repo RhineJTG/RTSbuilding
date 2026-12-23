@@ -1,5 +1,6 @@
 package com.rtsbuilding.rtsbuilding.server.task.persistence.asset.blueprint;
 
+import com.rtsbuilding.rtsbuilding.common.blueprint.io.BlueprintReaders;
 import com.rtsbuilding.rtsbuilding.common.blueprint.model.BlueprintFormat;
 import com.rtsbuilding.rtsbuilding.server.task.identity.TaskId;
 import com.rtsbuilding.rtsbuilding.server.task.persistence.NbtStringLimits;
@@ -23,7 +24,7 @@ import java.util.Set;
 /** 蓝图独立 blob 的精确 schema、硬上限和内容哈希校验。 */
 public final class BlueprintBlobCodec {
     public static final int CURRENT_SCHEMA = 1;
-    public static final long MAX_LOGICAL_BYTES = 128L * 1024L * 1024L;
+    public static final long MAX_LOGICAL_BYTES = BlueprintReaders.STRUCTURE_BYTE_BUDGET;
     public static final long MAX_COMPRESSED_BYTES = 32L * 1024L * 1024L;
     /** NbtAccounter 统计解码对象开销；需为我们自己的 128 MiB 逻辑内容上限留出余量。 */
     public static final long MAX_DECODE_ACCOUNTING_BYTES = 256L * 1024L * 1024L;

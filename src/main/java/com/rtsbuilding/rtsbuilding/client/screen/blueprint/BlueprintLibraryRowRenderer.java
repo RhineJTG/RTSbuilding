@@ -145,7 +145,7 @@ final class BlueprintLibraryRowRenderer {
                         rowY + BlueprintLibraryLayout.ROW_NAME_Y,
                         BlueprintLibraryStyle.ROW_SIZE_TEXT.toArgb(), false);
             }
-            String percent = entry.buildPercent + "%";
+            String percent = entry.valid() && entry.materialSummary.isEmpty() ? "…" : entry.buildPercent + "%";
             graphics.drawString(
                     font,
                     percent,

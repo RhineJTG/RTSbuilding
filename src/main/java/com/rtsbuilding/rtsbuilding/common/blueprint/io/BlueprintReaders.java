@@ -12,6 +12,14 @@ import net.minecraft.core.RegistryAccess;
  * 无需关心底层使用了哪种格式解析引擎。
  */
 public final class BlueprintReaders {
+    /** 与压缩 NBT 读取预算相同；位压缩输入先核对展开后必需的坐标与状态列。 */
+    public static final long STRUCTURE_BYTE_BUDGET = 128L * 1024 * 1024;
+
+    static void requireRoomForBlock(long existing) throws BlueprintParseException {
+        if ((existing + 1L) * 4 * Integer.BYTES > STRUCTURE_BYTE_BUDGET) {
+            throw new BlueprintParseException("蓝图展开后的坐标和状态索引超过存储预算");
+        }
+    }
 
     private BlueprintReaders() {
     }

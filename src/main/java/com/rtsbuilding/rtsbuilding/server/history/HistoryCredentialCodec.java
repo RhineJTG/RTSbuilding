@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 /**
  * 历史凭据的列式存储，仅压缩表示，不决定方块所有权或回收权限。
@@ -41,8 +42,13 @@ final class HistoryCredentialCodec {
     }
 
     static void encode(CompoundTag parent, List<CompoundTag> records) {
+        encode(parent, records, FIELDS, (templates, indices) -> { });
+    }
+
+    static void encode(CompoundTag parent, List<CompoundTag> records, List<String> fields,
+            BiConsumer<ListTag, int[]> validateTemplates) {
         CompoundTag columns = new CompoundTag();
-        for (String field : FIELDS) {
+        for (String field : fields) {
             int count = 0;
             for (CompoundTag record : records) if (record.contains(field)) count++;
             if (count == 0) continue;
@@ -54,17 +60,23 @@ final class HistoryCredentialCodec {
             for (int row = 0; row < records.size(); row++) {
                 CompoundTag record = records.get(row);
                 if (!record.contains(field)) continue;
-                CompoundTag template = template(record.get(field));
-                Integer index = palette.get(template);
-                if (index == null) {
-                    index = palette.size();
-                    palette.put(template, index);
-                    templates.add(template);
+                // 大片同材料放置常常只有 generation 不同，不必逐行深复制 UUID 和模板。
+                CompoundTag credential = record.getCompound(field);
+                int index;
+                if (cursor > 0 && matchesTemplate(credential, templates.getCompound(indices[cursor - 1]))) {
+                    index = indices[cursor - 1];
+                } else {
+                    CompoundTag template = template(record.get(field));
+                    index = palette.computeIfAbsent(template, key -> {
+                        templates.add(key);
+                        return templates.size() - 1;
+                    });
                 }
                 rows[cursor] = row;
                 indices[cursor] = index;
-                generations[cursor++] = record.getCompound(field).getLong("generation");
+                generations[cursor++] = credential.getLong("generation");
             }
+            validateTemplates.accept(templates, indices);
             CompoundTag column = new CompoundTag();
             column.putIntArray("records", rows);
             column.putLongArray("generations", generations);
@@ -77,14 +89,28 @@ final class HistoryCredentialCodec {
         else parent.put(KEY, columns);
     }
 
+    private static boolean matchesTemplate(CompoundTag credential, CompoundTag template) {
+        if (!credential.contains("generation", Tag.TAG_LONG) || credential.getLong("generation") <= 0
+                || credential.size() != template.size() + 1) return false;
+        for (String key : template.getAllKeys()) {
+            if (!template.get(key).equals(credential.get(key))) return false;
+        }
+        return true;
+    }
+
     static void decodeInto(CompoundTag parent, List<CompoundTag> records) {
+        decodeInto(parent, records, FIELDS, (templates, indices) -> { });
+    }
+
+    static void decodeInto(CompoundTag parent, List<CompoundTag> records, List<String> fields,
+            BiConsumer<ListTag, int[]> validateTemplates) {
         if (!parent.contains(KEY)) return;
         if (!parent.contains(KEY, Tag.TAG_COMPOUND)) {
             throw new IllegalArgumentException("history credentials 类型无效");
         }
         CompoundTag columns = parent.getCompound(KEY);
         for (String field : columns.getAllKeys()) {
-            if (!isCredential(field) || !columns.contains(field, Tag.TAG_COMPOUND)) {
+            if (!fields.contains(field) || !columns.contains(field, Tag.TAG_COMPOUND)) {
                 throw new IllegalArgumentException("history credential 列无效");
             }
             CompoundTag column = columns.getCompound(field);
@@ -103,6 +129,7 @@ final class HistoryCredentialCodec {
                     || templates.size() > rows.length) {
                 throw new IllegalArgumentException("history credential 数组长度不一致");
             }
+            validateTemplates.accept(templates, indices);
             boolean[] used = new boolean[templates.size()];
             int previous = -1;
             for (int i = 0; i < rows.length; i++) {

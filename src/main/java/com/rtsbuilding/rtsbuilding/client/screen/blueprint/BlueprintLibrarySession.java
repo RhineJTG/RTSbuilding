@@ -24,6 +24,7 @@ final class BlueprintLibrarySession {
     private final Consumer<BlueprintEntry> selectionChanged;
     private String selectedFileName = "";
     private String pendingSelectionFileName = "";
+    private boolean announcePendingSelection;
     private int scrollRows;
     private BlueprintLibraryLayout.Scrollbar draggedScrollbar;
     private double scrollbarOffset;
@@ -84,6 +85,10 @@ final class BlueprintLibrarySession {
         return repository.copyEntries();
     }
 
+    void showFiles(List<String> names) {
+        repository.showFiles(names);
+    }
+
     BlueprintEntry selectedEntry() {
         if (selectedFileName.isBlank()) {
             return null;
@@ -141,7 +146,8 @@ final class BlueprintLibrarySession {
         if (repository.isEmpty() || delta == 0) {
             return;
         }
-        int currentIndex = repository.indexOfFileName(selectedFileName);
+        int currentIndex = repository.indexOfFileName(
+                pendingSelectionFileName.isBlank() ? selectedFileName : pendingSelectionFileName);
         int start = currentIndex >= 0 ? currentIndex : 0;
         for (int step = 1; step <= repository.size(); step++) {
             int index = Math.floorMod(start + delta * step, repository.size());
@@ -156,7 +162,6 @@ final class BlueprintLibrarySession {
 
     boolean selectByFileName(String fileName) {
         ensureLoaded();
-        pendingSelectionFileName = "";
         BlueprintEntry entry = entryByFileNameWithoutPump(fileName);
         if (entry == null) {
             return false;
@@ -167,7 +172,7 @@ final class BlueprintLibrarySession {
 
     boolean saveAs(String fileName) {
         BlueprintEntry entry = entryByFileName(fileName);
-        if (entry == null || !entry.error().isBlank()) {
+        if (entry == null || entry.blueprint() == null || !entry.error().isBlank()) {
             return false;
         }
         applyFileOperation(BlueprintLibraryFileOperations.saveAs(entry));
@@ -210,20 +215,12 @@ final class BlueprintLibrarySession {
         if (result.reload()) {
             reload();
         }
-        if (!result.selectedFileName().isBlank()) {
-            if (result.selectionMode()
-                    == BlueprintLibraryFileOperations.SelectionMode.FULL) {
-                BlueprintEntry entry = entryByFileName(result.selectedFileName());
-                if (entry != null) {
-                    pendingSelectionFileName = "";
-                    select(entry);
-                } else {
-                    pendingSelectionFileName = result.selectedFileName();
-                }
-            } else if (result.selectionMode() == BlueprintLibraryFileOperations.SelectionMode.INDEX_ONLY) {
-                pendingSelectionFileName = result.selectedFileName();
-                applyPendingSelection();
-            }
+        if (!result.selectedFileName().isBlank()
+                && result.selectionMode() != BlueprintLibraryFileOperations.SelectionMode.NONE) {
+            pendingSelectionFileName = result.selectedFileName();
+            announcePendingSelection = result.selectionMode() == BlueprintLibraryFileOperations.SelectionMode.FULL;
+            repository.prioritize(pendingSelectionFileName);
+            applyPendingSelection();
         }
         if (result.status() != null && !result.messageKey().isBlank()) {
             status.set(result.status(), result.messageKey(), result.detail());
@@ -241,9 +238,7 @@ final class BlueprintLibrarySession {
     }
 
     void clearSelection() {
-        selectedFileName = "";
-        pendingSelectionFileName = "";
-        selectionChanged.accept(null);
+        selectSilently(null);
     }
 
     /** 发布只由客户端 tick 驱动，普通 GUI/预览查询不能隐式解析或一次消费多批结果。 */
@@ -257,11 +252,9 @@ final class BlueprintLibrarySession {
             return;
         }
         BlueprintEntry entry = entryByFileNameWithoutPump(pendingSelectionFileName);
-        if (entry == null) {
-            return;
-        }
-        pendingSelectionFileName = "";
-        selectSilently(entry);
+        if (entry == null || (entry.blueprint() == null && entry.error().isBlank())) return;
+        if (announcePendingSelection) select(entry);
+        else selectSilently(entry);
     }
 
     private BlueprintEntry entryByFileNameWithoutPump(String fileName) {
@@ -277,6 +270,17 @@ final class BlueprintLibrarySession {
     }
 
     private void select(BlueprintEntry entry) {
+        if (entry.blueprint() == null && entry.error().isBlank()) {
+            // 索引行不能用于放置。立即失效旧预览，选中项优先于视口读取并在 tick 落地。
+            pendingSelectionFileName = entry.fileName();
+            announcePendingSelection = true;
+            selectedFileName = "";
+            repository.prioritize(pendingSelectionFileName);
+            selectionChanged.accept(null);
+            status.set(S2CBlueprintStatusPayload.INFO,
+                    "screen.rtsbuilding.blueprints.status.loading", "");
+            return;
+        }
         selectSilently(entry);
         status.set(
                 entry.error().isBlank()
@@ -289,7 +293,9 @@ final class BlueprintLibrarySession {
     }
 
     private void selectSilently(BlueprintEntry entry) {
+        pendingSelectionFileName = "";
         selectedFileName = entry == null ? "" : entry.fileName();
+        repository.prioritize(selectedFileName);
         selectionChanged.accept(entry);
     }
 }

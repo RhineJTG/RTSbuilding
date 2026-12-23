@@ -372,7 +372,7 @@ public final class TaskPersistenceRuntime {
             if (!readyAssetAdmissions.isEmpty()) {
                 scheduleNextAssetAdmission();
             } else {
-                schedule(coordinator.prepareCheckpoint(DEFAULT_CHECKPOINT_RECORDS, DEFAULT_CHECKPOINT_BYTES));
+                schedule(prepareNextCheckpoint());
             }
         }
     }
@@ -658,6 +658,11 @@ public final class TaskPersistenceRuntime {
         return true;
     }
 
+    private TaskPersistenceCoordinator.PreparationResult prepareNextCheckpoint() {
+        return coordinator.prepareCheckpoint(DEFAULT_CHECKPOINT_RECORDS, DEFAULT_CHECKPOINT_BYTES,
+                TaskPersistenceCoordinator.MAX_DEDICATED_RECORD_BYTES);
+    }
+
     private void flushTargets(List<TaskId> targets, int maxRetries, Duration timeout) {
         if (maxRetries <= 0) throw new IllegalArgumentException("maxRetries 必须为正数");
         Objects.requireNonNull(timeout, "timeout");
@@ -674,8 +679,7 @@ public final class TaskPersistenceRuntime {
             if (!hasDirtyTarget(targets)) continue;
             TaskPersistenceCoordinator.PreparationResult preparation;
             if (targets == null) {
-                preparation = coordinator.prepareCheckpoint(
-                        DEFAULT_CHECKPOINT_RECORDS, DEFAULT_CHECKPOINT_BYTES);
+                preparation = prepareNextCheckpoint();
             } else {
                 TaskId next = targets.stream().filter(coordinator::isDirty).findFirst().orElse(null);
                 if (next == null) continue;

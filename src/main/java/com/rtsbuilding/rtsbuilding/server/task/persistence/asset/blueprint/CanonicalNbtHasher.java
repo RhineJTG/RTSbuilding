@@ -9,6 +9,8 @@ import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -74,7 +76,7 @@ final class CanonicalNbtHasher {
             case Tag.TAG_INT_ARRAY -> {
                 int[] values = ((IntArrayTag) tag).getAsIntArray();
                 putInt(digest, values.length);
-                for (int value : values) putInt(digest, value);
+                putInts(digest, values);
             }
             case Tag.TAG_LONG_ARRAY -> {
                 long[] values = ((LongArrayTag) tag).getAsLongArray();
@@ -82,6 +84,21 @@ final class CanonicalNbtHasher {
                 for (long value : values) putLong(digest, value);
             }
             default -> throw new IllegalArgumentException("不支持参与 canonical hash 的 NBT 类型: " + tag.getId());
+        }
+    }
+
+    /** 大蓝图的坐标和状态列分块提交，字节序与旧版逐个 putInt 完全相同。 */
+    private static void putInts(MessageDigest digest, int[] values) {
+        if (values.length < 256) {
+            for (int value : values) putInt(digest, value);
+            return;
+        }
+        byte[] bytes = new byte[Math.min(values.length, 2048) * Integer.BYTES];
+        var buffer = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN).asIntBuffer();
+        for (int offset = 0; offset < values.length; offset += buffer.capacity()) {
+            int count = Math.min(values.length - offset, buffer.capacity());
+            buffer.clear().put(values, offset, count);
+            digest.update(bytes, 0, count * Integer.BYTES);
         }
     }
 

@@ -1,7 +1,6 @@
 package com.rtsbuilding.rtsbuilding.server.data;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -325,11 +324,11 @@ public final class PlacedBlockTrackerData extends SavedData {
     private void loadLegacy(CompoundTag tag) {
         if (!tag.contains(KEY_PLACED_SHADOW, Tag.TAG_LONG_ARRAY)) return;
         long[] positions = tag.getLongArray(KEY_PLACED_SHADOW);
-        LongOpenHashSet seen = new LongOpenHashSet(Math.min(positions.length, 16_384));
-        for (int i = 0; i < positions.length; i++) {
-            long packed = positions[i];
-            if (!seen.add(packed)) throw new IllegalArgumentException("legacy tracker 坐标重复");
-            credentials.put(packed, CredentialSnapshot.legacy(null, nextGeneration++));
+        credentials.ensureCapacity(positions.length);
+        for (long packed : positions) {
+            if (credentials.put(packed, CredentialSnapshot.legacy(null, nextGeneration++)) != null) {
+                throw new IllegalArgumentException("legacy tracker 坐标重复");
+            }
         }
     }
 
@@ -370,31 +369,41 @@ public final class PlacedBlockTrackerData extends SavedData {
         }
         List<ResourceLocation> blockPalette = readBlockPalette(encodedBlocks);
 
-        LongOpenHashSet seen = new LongOpenHashSet(Math.min(positions.length, 16_384));
+        CredentialKind[] allKinds = CredentialKind.values();
         long maxGeneration = 0L;
         for (int i = 0; i < positions.length; i++) {
-            if (!seen.add(positions[i])) throw new IllegalArgumentException("placed tracker 坐标重复");
             int blockIndex = blocks[i];
             int ownerIndex = owners[i];
             int kindIndex = kinds[i];
             long generation = generations[i];
-            if (generation <= 0L || kindIndex < 0 || kindIndex >= CredentialKind.values().length
+            if (generation <= 0L || kindIndex < 0 || kindIndex >= allKinds.length
                     || blockIndex < -1 || blockIndex >= blockPalette.size()
                     || ownerIndex < -1 || ownerIndex >= ownerCount) {
                 throw new IllegalArgumentException("placed tracker credential 索引无效");
             }
-            CredentialKind kind = CredentialKind.values()[kindIndex];
-            UUID owner = ownerIndex < 0 ? null
-                    : new UUID(ownerPalette[ownerIndex * 2], ownerPalette[ownerIndex * 2 + 1]);
-            ResourceLocation blockId = blockIndex < 0 ? null : blockPalette.get(blockIndex);
-            if (kind == CredentialKind.V2 && (owner == null || blockId == null)) {
+            CredentialKind kind = allKinds[kindIndex];
+            if (kind == CredentialKind.V2 && (ownerIndex < 0 || blockIndex < 0)) {
                 throw new IllegalArgumentException("V2 credential 缺少 owner 或 block ID");
             }
-            if (kind == CredentialKind.LEGACY && owner != null) {
+            if (kind == CredentialKind.LEGACY && ownerIndex >= 0) {
                 throw new IllegalArgumentException("legacy credential 不得包含 owner");
             }
-            credentials.put(positions[i], new CredentialSnapshot(owner, blockId, generation, kind));
             maxGeneration = Math.max(maxGeneration, generation);
+        }
+        // 保存顺序来自哈希表的桶顺序，逐次扩容时相邻坐标可能形成很长的探测链。
+        // 校验整列后一次分配，利用 put 的旧值检查重复，不再另建同规模的坐标集合。
+        credentials.ensureCapacity(positions.length);
+        UUID[] decodedOwners = new UUID[ownerCount];
+        for (int i = 0; i < ownerCount; i++) {
+            decodedOwners[i] = new UUID(ownerPalette[i * 2], ownerPalette[i * 2 + 1]);
+        }
+        for (int i = 0; i < positions.length; i++) {
+            UUID owner = owners[i] < 0 ? null : decodedOwners[owners[i]];
+            ResourceLocation blockId = blocks[i] < 0 ? null : blockPalette.get(blocks[i]);
+            var snapshot = new CredentialSnapshot(owner, blockId, generations[i], allKinds[kinds[i]]);
+            if (credentials.put(positions[i], snapshot) != null) {
+                throw new IllegalArgumentException("placed tracker 坐标重复");
+            }
         }
         long persistedNext = tag.contains(KEY_NEXT_GENERATION, Tag.TAG_LONG)
                 ? tag.getLong(KEY_NEXT_GENERATION) : 0L;

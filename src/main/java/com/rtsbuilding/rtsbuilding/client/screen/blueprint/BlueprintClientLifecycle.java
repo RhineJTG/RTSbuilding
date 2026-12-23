@@ -22,7 +22,7 @@ public final class BlueprintClientLifecycle {
     public static void tick(ClientTickEvent.Post event) {
         Object currentWorld = Minecraft.getInstance().level;
         if (world != currentWorld) {
-            BlueprintPanel.closeLibrary();
+            BlueprintPanel.closeLibrary(false);
             world = currentWorld;
         }
         if (currentWorld != null) BlueprintPanel.tickLibrary();
@@ -30,7 +30,7 @@ public final class BlueprintClientLifecycle {
 
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
-        BlueprintPanel.closeLibrary();
+        BlueprintPanel.closeLibrary(true);
         world = null;
     }
 }

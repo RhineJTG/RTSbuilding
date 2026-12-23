@@ -166,6 +166,7 @@ public final class RtsPlacementBatch {
     public static PlacementTaskState snapshotDetachedState(
             PlaceBatchJob job, ServerPlayer player) {
         if (job == null || player == null) throw new IllegalArgumentException("job/player 不能为空");
+        if (job.baseState != null) return job.finishSlice();
         CompoundTag definition = job.toNbt(player.registryAccess());
         definition.remove(PlaceBatchJob.NBT_INDEX);
         return new PlacementTaskState(
@@ -173,12 +174,12 @@ public final class RtsPlacementBatch {
                 job.workflowEntryId,
                 job.totalCount(),
                 job.index,
-                job.placedPositions.size(),
+                job.successfulCount(),
                 job.skippedWhileProcessing,
-                job.placedPositions,
+                job.addedPositions,
                 PlacementResumePolicy.DEFAULT,
                 player.isCreative(),
-                job.historyRecords);
+                job.addedHistory);
     }
 
     /**
@@ -190,12 +191,12 @@ public final class RtsPlacementBatch {
         if (state == null || registryAccess == null) {
             throw new IllegalArgumentException("state/registryAccess 不能为空");
         }
-        PlaceBatchJob job = PlaceBatchJob.fromNbt(state.definition(), registryAccess);
+        PlaceBatchJob job = PlaceBatchJob.fromDefinition(state.frozenDefinition(), registryAccess);
         if (job.totalCount() != state.totalUnits() || job.workflowEntryId != state.workflowEntryId()) {
             throw new IllegalArgumentException("detached placement definition 与 snapshot 身份不一致");
         }
         job.index = state.cursorUnits();
-        state.appendFrozenProgressTo(job.placedPositions, job.historyRecords);
+        job.baseState = state;
         job.skippedWhileProcessing = state.failedUnits();
         return job;
     }
@@ -231,7 +232,6 @@ public final class RtsPlacementBatch {
         List<BlockPos> overwriteDropPositions = new ArrayList<>();
 
         int beforeCursor = job.index;
-        int beforeSucceeded = job.placedPositions.size();
         int beforeFailed = job.skippedWhileProcessing;
         int limit = Math.max(0, Math.min(Config.buildBatchBlocksPerTick(), maxBlocks));
         int processed = 0;
@@ -308,24 +308,12 @@ public final class RtsPlacementBatch {
             outcome = PlacementSliceResult.Outcome.COMPLETE;
         }
 
-        CompoundTag nextDefinition = state.definition();
-        if (job.frozenPlacementState() != null
-                && !nextDefinition.contains(PlaceBatchJob.NBT_FROZEN_PLACEMENT_STATE, Tag.TAG_COMPOUND)) {
-            nextDefinition = job.toNbt(player.registryAccess());
-            nextDefinition.remove(PlaceBatchJob.NBT_INDEX);
-        }
-        PlacementTaskState next = state.advance(
-                nextDefinition,
-                job.index,
-                job.placedPositions.size(),
-                job.skippedWhileProcessing,
-                job.placedPositions,
-                job.historyRecords);
+        PlacementTaskState next = job.finishSlice();
         return new PlacementSliceResult(
                 next,
                 processed,
                 Math.max(0, job.index - beforeCursor),
-                Math.max(0, job.placedPositions.size() - beforeSucceeded),
+                job.addedPositions.size(),
                 Math.max(0, job.skippedWhileProcessing - beforeFailed),
                 outcome, sliceReason, sliceDetail, missingItems);
     }
@@ -374,16 +362,16 @@ public final class RtsPlacementBatch {
      */
     public static void recordDetachedHistory(ServerPlayer player, PlacementTaskState state) {
         if (player == null || state == null) return;
-        PlaceBatchJob definition = PlaceBatchJob.fromNbt(state.definition(), player.registryAccess());
-        if (!state.historyRecords().isEmpty()) {
-            List<HistoryBlockRecord> records = state.historyRecords().stream()
-                    .map(tag -> decodePlacementHistory(player, tag))
-                    .toList();
+        Direction face = Direction.from3DDataValue(state.frozenDefinition().getByte(PlaceBatchJob.NBT_FACE));
+        List<HistoryBlockRecord> records = state.historyStream()
+                .map(tag -> decodePlacementHistory(player, tag))
+                .toList();
+        if (!records.isEmpty()) {
             ServerHistoryManager.recordPlacementWithRecords(
-                    player, records, definition.face(), state.creativeOperation());
-        } else if (!state.placedPositions().isEmpty()) {
+                    player, records, face, state.creativeOperation());
+        } else if (state.succeededUnits() > 0) {
             // 旧 schema 任务没有前后快照，只能保留原有的生存建造撤回语义。
-            ServerHistoryManager.recordPlacement(player, state.placedPositions(), definition.face());
+            ServerHistoryManager.recordPlacement(player, state.placedPositions(), face);
         }
         RtsEffectAccumulator.INSTANCE.markStorageViewDirty(player.getUUID(), player.level().dimension());
         RtsEffectAccumulator.INSTANCE.markWorkflow(player.getUUID(), player.level().dimension());
@@ -404,8 +392,8 @@ public final class RtsPlacementBatch {
                     player, session, clickedPos, statePlan, creativeOverwrite);
             if (execution.keepGoing() && (creativeOverwrite || beforeState.isAir() || beforeState.canBeReplaced())
                     && !player.serverLevel().getBlockState(trackedPos).isAir()) {
-                job.placedPositions.add(trackedPos);
-                job.historyRecords.add(encodePlacementHistory(historyRecordAfterPlacement(
+                job.addedPositions.add(trackedPos);
+                job.addedHistory.add(encodePlacementHistory(historyRecordAfterPlacement(
                         player, trackedPos, beforePlacement, creativeOperation)));
             } else if (execution.keepGoing()) {
                 job.skippedWhileProcessing++;
@@ -450,8 +438,8 @@ public final class RtsPlacementBatch {
             BlockPos actualPos = RtsPlacementHelper.detectPlacedPos(
                     player.serverLevel(), clickedPos, beforeClicked, adjPos, beforeAdjacent);
             if (actualPos != null) {
-                job.placedPositions.add(actualPos);
-                job.historyRecords.add(encodePlacementHistory(historyRecordAfterPlacement(
+                job.addedPositions.add(actualPos);
+                job.addedHistory.add(encodePlacementHistory(historyRecordAfterPlacement(
                         player, actualPos, beforePlacement, creativeOperation)));
             }
             else {
@@ -565,8 +553,10 @@ public final class RtsPlacementBatch {
         private RtsPlacementQuickBuild.StatePlacementPlan statePlan;
         /** 最终放置状态只在任务定义形成/旧任务首次兼容恢复时写入，后续 slice 不再从世界推导。 */
         private BlockState frozenPlacementState;
-        final List<BlockPos> placedPositions = new ArrayList<>();
-        final List<CompoundTag> historyRecords = new ArrayList<>();
+        private PlacementTaskState baseState;
+        private final List<BlockPos> addedPositions = new ArrayList<>();
+        private final List<CompoundTag> addedHistory = new ArrayList<>();
+        private boolean upgradedFrozenState;
 
         /**
          * 因方块已存在/检测不到放置位置而跳过的数量，
@@ -618,7 +608,7 @@ public final class RtsPlacementBatch {
         }
 
         public int successfulCount() {
-            return this.placedPositions.size();
+            return (baseState == null ? 0 : baseState.succeededUnits()) + addedPositions.size();
         }
 
         public int failedCount() {
@@ -639,7 +629,7 @@ public final class RtsPlacementBatch {
         /** 记录一个已成功放置的位置。 */
         public void markPlaced(BlockPos pos) {
             if (pos != null) {
-                this.placedPositions.add(pos);
+                this.addedPositions.add(pos);
             }
         }
 
@@ -745,11 +735,11 @@ public final class RtsPlacementBatch {
          * 从 {@link CompoundTag} 反序列化 {@link PlaceBatchJob}。
          */
         public static PlaceBatchJob fromNbt(CompoundTag tag, net.minecraft.core.RegistryAccess registryAccess) {
-            long[] posArray = tag.getLongArray(NBT_POSITIONS);
-            List<BlockPos> positions = new ArrayList<>(posArray.length);
-            for (long l : posArray) {
-                positions.add(BlockPos.of(l));
-            }
+            return fromDefinition(new PlacementTaskState.FrozenDefinition(tag), registryAccess);
+        }
+
+        private static PlaceBatchJob fromDefinition(
+                PlacementTaskState.FrozenDefinition tag, net.minecraft.core.RegistryAccess registryAccess) {
             Direction face = Direction.from3DDataValue(tag.getByte(NBT_FACE));
             double hitOffsetX = tag.getDouble(NBT_HIT_OFFSET_X);
             double hitOffsetY = tag.getDouble(NBT_HIT_OFFSET_Y);
@@ -782,7 +772,7 @@ public final class RtsPlacementBatch {
             int index = tag.getInt(NBT_INDEX);
 
             PlaceBatchJob job = new PlaceBatchJob(
-                    positions, face, hitOffsetX, hitOffsetY, hitOffsetZ,
+                    tag.targets(), face, hitOffsetX, hitOffsetY, hitOffsetZ,
                     rotateSteps, statePreset, forcePlace, skipIfOccupied, overwriteExisting, itemId, itemPrototype,
                     rayOriginX, rayOriginY, rayOriginZ, rayDirX, rayDirY, rayDirZ,
                     quickBuild, forceEmptyHand, sendRemoteHint, workflowEntryId, frozenPlacementState);
@@ -824,8 +814,18 @@ public final class RtsPlacementBatch {
             this.statePlan = RtsPlacementQuickBuild.resolveStatePlacementPlan(player, this);
             this.statePlanResolved = true;
             if (this.statePlan != null) {
+                this.upgradedFrozenState = this.frozenPlacementState == null;
                 this.frozenPlacementState = this.statePlan.state();
             }
+        }
+
+        private PlacementTaskState finishSlice() {
+            PlacementTaskState.FrozenDefinition nextDefinition = baseState.frozenDefinition();
+            if (upgradedFrozenState) {
+                nextDefinition = nextDefinition.withOption(
+                        NBT_FROZEN_PLACEMENT_STATE, NbtUtils.writeBlockState(frozenPlacementState));
+            }
+            return baseState.appendSlice(nextDefinition, index, skippedWhileProcessing, addedPositions, addedHistory);
         }
 
         BlockState frozenPlacementState() {

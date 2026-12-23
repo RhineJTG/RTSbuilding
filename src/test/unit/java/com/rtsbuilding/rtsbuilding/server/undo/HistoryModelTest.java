@@ -6,6 +6,7 @@ import com.rtsbuilding.rtsbuilding.server.data.PlacedBlockTrackerData;
 import com.rtsbuilding.rtsbuilding.server.history.HistoryBlockRecord;
 import com.rtsbuilding.rtsbuilding.server.history.HistoryCapacityPolicy;
 import com.rtsbuilding.rtsbuilding.server.history.HistoryEntry;
+import com.rtsbuilding.rtsbuilding.server.history.HistoryExecutionResult;
 import com.rtsbuilding.rtsbuilding.server.history.HistoryOperation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,6 +15,7 @@ import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
@@ -22,6 +24,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HistoryModelTest {
@@ -56,6 +59,24 @@ class HistoryModelTest {
         assertEquals(List.of(middle),
                 entry.completedOnly(Set.of(middle)).getBlocks().stream()
                         .map(HistoryBlockRecord::pos).toList());
+    }
+
+    @Test
+    void fullCubeUndoKeepsAnIndependentReadOnlySetForBothHistoryStacks() {
+        var records = new java.util.ArrayList<HistoryBlockRecord>(MiningLimits.MAX_VOLUME);
+        Set<BlockPos> positions = new HashSet<>();
+        for (int i = 0; i < 64 * 64 * 64; i++) {
+            var pos = new BlockPos(i % 64, i / 4096, i / 64 % 64);
+            records.add(record(pos));
+            if (i != 91_136) positions.add(pos);
+        }
+        var entry = new HistoryEntry(HistoryOperation.CREATIVE_PLACEMENT,
+                records, Direction.UP, Level.OVERWORLD, -1);
+        var result = new HistoryExecutionResult(positions.size(), positions);
+        positions.clear();
+        assertThrows(UnsupportedOperationException.class, result.completedPositions()::clear);
+        assertEquals(records.size() - 1, entry.completedOnly(result.completedPositions()).getBlockCount());
+        assertEquals(List.of(records.get(91_136)), entry.remainingAfter(result.completedPositions()).getBlocks());
     }
 
     @Test

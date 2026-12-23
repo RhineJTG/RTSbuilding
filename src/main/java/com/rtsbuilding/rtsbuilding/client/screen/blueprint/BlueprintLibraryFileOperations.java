@@ -169,6 +169,10 @@ final class BlueprintLibraryFileOperations {
                 .filter(Files::isDirectory)
                 .distinct()
                 .toList();
+        return syncOtherMods(sourceFolders, blueprintFolder());
+    }
+
+    static Result syncOtherMods(List<Path> sourceFolders, Path destinationFolder) {
         if (sourceFolders.isEmpty()) {
             return Result.status(INFO,
                     "screen.rtsbuilding.blueprints.status.create_sync_missing", "");
@@ -178,7 +182,7 @@ final class BlueprintLibraryFileOperations {
         int failed = 0;
         String lastCopied = "";
         try {
-            Files.createDirectories(blueprintFolder());
+            Files.createDirectories(destinationFolder);
             Map<String, Path> filesByName = new LinkedHashMap<>();
             for (Path sourceFolder : sourceFolders) {
                 try (var stream = Files.walk(sourceFolder, 3)) {
@@ -187,7 +191,6 @@ final class BlueprintLibraryFileOperations {
                             .sorted(Comparator.comparing(
                                     path -> path.getFileName().toString(),
                                     String.CASE_INSENSITIVE_ORDER))
-                            .limit(512)
                             .forEach(path -> filesByName.putIfAbsent(
                                     path.getFileName().toString(), path));
                 } catch (IOException ex) {
@@ -195,7 +198,7 @@ final class BlueprintLibraryFileOperations {
                 }
             }
             for (Map.Entry<String, Path> entry : filesByName.entrySet()) {
-                Path dest = blueprintFolder().resolve(entry.getKey());
+                Path dest = destinationFolder.resolve(entry.getKey());
                 if (Files.exists(dest)) {
                     skipped++;
                     continue;

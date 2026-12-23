@@ -213,6 +213,9 @@ public final class BlueprintPanel {
     }
     public static boolean confirmPinnedPreview() { return PLACEMENT.confirmPinnedPreview(); }
     static boolean isBuildPending() { return PLACEMENT.submission().pending(); }
+    static boolean canCancelBuild() {
+        return isBuildPending() && !PLACEMENT.submission().waitingForServer();
+    }
     static S2CBlueprintStatusPayload buildFeedback() { return PLACEMENT.submission().feedback(); }
     public static void receiveBuildStatus(UUID id, S2CBlueprintStatusPayload message) {
         PLACEMENT.submission().receive(id, message, Util.getMillis());
@@ -378,6 +381,7 @@ public final class BlueprintPanel {
     static int selectedBlueprintIndex() { return LIBRARY.selectedIndex(); }
     static int blueprintEntryCount() { return LIBRARY.size(); }
     static List<BlueprintEntry> libraryEntries() { return LIBRARY.entries(); }
+    static void showLibraryFiles(List<String> names) { LIBRARY.showFiles(names); }
     static BlueprintEntry librarySelectedEntry() { return LIBRARY.selectedEntry(); }
     static String libraryQuery() { return LIBRARY.query(); }
     public static boolean librarySearchFocused() { return LIBRARY.searchFocused(); }
@@ -498,11 +502,13 @@ public final class BlueprintPanel {
     }
 
     static void clearSelectedBlueprint() {
+        boolean cancelled = PLACEMENT.clear();
         LIBRARY.clearSelection();
-        PLACEMENT.clear();
         DIALOGS.closeMaterial();
-        setStatus(S2CBlueprintStatusPayload.INFO,
-                "screen.rtsbuilding.blueprints.status.preview_cleared", "");
+        if (!cancelled) {
+            setStatus(S2CBlueprintStatusPayload.INFO,
+                    "screen.rtsbuilding.blueprints.status.preview_cleared", "");
+        }
     }
 
     private static void toggleCaptureMode() {
@@ -575,11 +581,10 @@ public final class BlueprintPanel {
         LIBRARY.tick();
     }
 
-    static void closeLibrary() {
-        PLACEMENT.submission().reset();
+    static void closeLibrary(boolean disconnected) {
+        PLACEMENT.submission().leaveWorld(disconnected);
         LIBRARY.close();
         PLACEMENT.clear();
-        BlueprintMaterialInspector.clearCache();
     }
 
     private static void onLibrarySelectionChanged(BlueprintEntry entry) {

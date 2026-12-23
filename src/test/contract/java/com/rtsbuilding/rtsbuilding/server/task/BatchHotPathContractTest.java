@@ -52,7 +52,9 @@ class BatchHotPathContractTest {
                 "return new DurableTaskScheduler.SliceResult(snapshot, result.processedUnits())"));
         assertTrue(runtime.contains("checkpointPlacementExecutions"));
         assertTrue(runtime.contains("transitionPlacementSnapshot"));
-        assertTrue(placement.contains("state.appendFrozenProgressTo("));
+        assertTrue(placement.contains("baseState.appendSlice("));
+        assertFalse(placement.contains("state.appendFrozenProgressTo("));
+        assertFalse(placement.contains("state.definition()"));
         assertFalse(placement.contains("job.historyRecords.addAll(state.historyRecords())"));
     }
 

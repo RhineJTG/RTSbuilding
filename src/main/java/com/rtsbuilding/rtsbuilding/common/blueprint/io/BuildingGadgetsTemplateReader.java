@@ -225,9 +225,10 @@ final class BuildingGadgetsTemplateReader {
 
     /** 将方块添加到结果列表（转换绝对坐标到相对坐标） */
     private static void addBlock(List<RtsBlueprintBlock> blocks, BlockPos absolutePos, BlockPos min,
-            PaletteEntry entry) {
+            PaletteEntry entry) throws BlueprintParseException {
         BlockPos relative = absolutePos.offset(-min.getX(), -min.getY(), -min.getZ());
         if (!entry.missingBlockId().isBlank()) {
+            BlueprintReaders.requireRoomForBlock(blocks.size());
             blocks.add(RtsBlueprintBlock.missing(relative, entry.missingBlockId(), new CompoundTag()));
             return;
         }
@@ -235,7 +236,8 @@ final class BuildingGadgetsTemplateReader {
         if (state == null || state.isAir() || state.is(Blocks.STRUCTURE_VOID)) {
             return;
         }
-        blocks.add(new RtsBlueprintBlock(relative, state, new CompoundTag()));
+        BlueprintReaders.requireRoomForBlock(blocks.size());
+        blocks.add(new RtsBlueprintBlock(relative, state, null));
     }
 
     /** 读取旧版包围盒（优先从 JSON，其次 NBT header，最后从方块坐标计算） */

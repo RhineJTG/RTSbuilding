@@ -113,6 +113,26 @@ class PlacedBlockTrackerDataTest {
     }
 
     @Test
+    void duplicatePositionsDiscardTheWholeLegacyOrV2TrackerIncludingPackedZero() {
+        var data = new PlacedBlockTrackerData();
+        var owner = UUID.randomUUID();
+        data.markPlaced(BlockPos.ZERO, owner, STONE);
+        data.markPlaced(BlockPos.ZERO.above(), owner, DIRT);
+        data.markPlaced(BlockPos.ZERO.east(), owner, STONE);
+        long[] duplicates = {0L, BlockPos.ZERO.above().asLong(), 0L};
+        var legacy = new CompoundTag();
+        legacy.putLongArray("placed", duplicates);
+        var v2 = data.save(new CompoundTag(), null);
+        v2.putLongArray("positions", duplicates);
+        v2.putLongArray("placed", duplicates);
+        for (var tag : java.util.List.of(legacy, v2)) {
+            var loaded = PlacedBlockTrackerData.load(tag, null);
+            assertFalse(loaded.isPlaced(BlockPos.ZERO));
+            assertFalse(loaded.isPlaced(BlockPos.ZERO.above()));
+        }
+    }
+
+    @Test
     void corruptV2ArrayLengthsFailClosed() {
         CompoundTag corrupt = new CompoundTag();
         corrupt.putInt("schema", PlacedBlockTrackerData.SCHEMA_VERSION);

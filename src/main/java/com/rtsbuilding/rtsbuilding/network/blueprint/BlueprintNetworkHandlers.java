@@ -1,8 +1,7 @@
 package com.rtsbuilding.rtsbuilding.network.blueprint;
 
-import com.rtsbuilding.rtsbuilding.common.blueprint.io.BlueprintReaders;
-import com.rtsbuilding.rtsbuilding.common.blueprint.model.BlueprintParseException;
-import com.rtsbuilding.rtsbuilding.common.blueprint.model.RtsBlueprint;
+import com.rtsbuilding.rtsbuilding.Config;
+import com.rtsbuilding.rtsbuilding.RtsbuildingMod;
 import com.rtsbuilding.rtsbuilding.server.pipeline.context.BlueprintContext;
 import com.rtsbuilding.rtsbuilding.server.pipeline.core.PipelineRegistry;
 import com.rtsbuilding.rtsbuilding.server.pipeline.core.TypedKey;
@@ -12,10 +11,25 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public final class BlueprintNetworkHandlers {
+    private static BlueprintUploadQueue uploads;
     public static final TypedKey<S2CBlueprintStatusPayload> ADMISSION_STATUS =
             new TypedKey<>("blueprintAdmissionStatus", S2CBlueprintStatusPayload.class);
 
     private BlueprintNetworkHandlers() {
+    }
+
+    public static void start() {
+        stop();
+        uploads = new BlueprintUploadQueue();
+    }
+
+    public static void tick() {
+        if (uploads != null) uploads.tick();
+    }
+
+    public static void stop() {
+        if (uploads != null) uploads.close();
+        uploads = null;
     }
 
     public static void handlePlace(C2SBlueprintPlacePayload payload, IPayloadContext context) {
@@ -31,29 +45,51 @@ public final class BlueprintNetworkHandlers {
                 reject(player, payload, "screen.rtsbuilding.blueprints.status.too_large", "");
                 return;
             }
-            try {
-                RtsBlueprint blueprint = BlueprintReaders.parse(payload.data(), payload.fileName(), player.registryAccess());
-                BlueprintContext ctx = BlueprintContext.builder(player)
-                        .submissionId(payload.submissionId())
-                        .blueprint(blueprint)
-                        .anchor(payload.anchor())
-                        .yRotationSteps(payload.yRotationSteps())
-                        .xRotationSteps(payload.xRotationSteps())
-                        .zRotationSteps(payload.zRotationSteps())
-                        .totalBlocks(blueprint.blocks().size())
-                        .build();
-                PipelineRegistry.execute(RtsWorkflowType.BLUEPRINT_BUILD, ctx);
-                S2CBlueprintStatusPayload response = ctx.getData(ADMISSION_STATUS);
-                if (response == null) {
-                    // 功能门控、会话校验或管道异常可能在准入阶段前退出。
-                    reject(player, payload, "screen.rtsbuilding.blueprints.status.submit_rejected", "");
-                } else {
-                    reply(player, payload, response);
-                }
-            } catch (BlueprintParseException ex) {
-                reject(player, payload, "screen.rtsbuilding.blueprints.status.parse_failed", ex.getMessage());
+            if (!Config.areBlueprintsEnabled()) {
+                reject(player, payload, "screen.rtsbuilding.blueprints.status.disabled", "");
+                return;
+            }
+            var level = player.serverLevel();
+            var connection = player.connection;
+            var server = level.getServer();
+            boolean accepted = uploads != null && uploads.submit(player.getUUID(), payload, player.registryAccess(),
+                    Config.maxBlueprintBlocks(), result -> {
+                        if (server.getPlayerList().getPlayer(player.getUUID()) != player
+                                || player.connection != connection) return;
+                        if (player.serverLevel() != level) {
+                            reject(player, payload, "screen.rtsbuilding.blueprints.status.submit_rejected", "");
+                            return;
+                        }
+                        if (result.error() != null) reply(player, payload, result.error());
+                        else admit(player, payload, result);
+                    });
+            if (!accepted) {
+                reject(player, payload, "screen.rtsbuilding.blueprints.status.admission_busy", "");
             }
         });
+    }
+
+    /** 解压完成后重新通过权限、会话和当前配置校验，仍由主线程签发准入回执。 */
+    private static void admit(ServerPlayer player, C2SBlueprintPlacePayload payload, BlueprintUploadQueue.Result result) {
+        S2CBlueprintStatusPayload response = null;
+        try {
+            BlueprintContext ctx = BlueprintContext.builder(player)
+                    .submissionId(payload.submissionId())
+                    .blueprint(result.blueprint())
+                    .anchor(payload.anchor())
+                    .yRotationSteps(payload.yRotationSteps())
+                    .xRotationSteps(payload.xRotationSteps())
+                    .zRotationSteps(payload.zRotationSteps())
+                    .totalBlocks(result.blueprint().blockCount())
+                    .build();
+            ctx.setData(BlueprintContext.KEY_TASK_STRUCTURE, result.structure());
+            PipelineRegistry.execute(RtsWorkflowType.BLUEPRINT_BUILD, ctx);
+            response = ctx.getData(ADMISSION_STATUS);
+        } catch (RuntimeException failure) {
+            RtsbuildingMod.LOGGER.error("蓝图任务准入失败 {}", payload.submissionId(), failure);
+        }
+        if (response == null) reject(player, payload, "screen.rtsbuilding.blueprints.status.submit_rejected", "");
+        else reply(player, payload, response);
     }
 
     private static void reject(ServerPlayer player, C2SBlueprintPlacePayload request, String key, String detail) {

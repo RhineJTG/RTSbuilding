@@ -275,7 +275,7 @@ public final class MergedSkeletonRenderer {
                 : List.of();
         return skeleton.withRemaining(
                 List.copyOf(remainingBlocks),
-                Set.copyOf(remainingKeys),
+                Collections.unmodifiableSet(remainingKeys),
                 edgeBuild.edgeMap(),
                 List.copyOf(edgeBuild.visibleEdges()),
                 List.copyOf(fillBlocks));

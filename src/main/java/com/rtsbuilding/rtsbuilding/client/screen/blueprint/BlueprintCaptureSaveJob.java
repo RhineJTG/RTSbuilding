@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -88,7 +89,8 @@ final class BlueprintCaptureSaveJob {
         this.fileName = Objects.requireNonNull(fileName, "fileName");
         this.dest = Objects.requireNonNull(dest, "dest");
         this.volume = (long) this.size.getX() * this.size.getY() * this.size.getZ();
-        this.excludedBlocks = Set.copyOf(excludedBlocks);
+        // 使用分桶集合，避免大面积连续坐标在扫描时出现长串线性探测。
+        this.excludedBlocks = new HashSet<>(excludedBlocks);
         this.statusSink = Objects.requireNonNull(statusSink, "statusSink");
         this.x = this.minX;
         this.y = this.captureMinY;

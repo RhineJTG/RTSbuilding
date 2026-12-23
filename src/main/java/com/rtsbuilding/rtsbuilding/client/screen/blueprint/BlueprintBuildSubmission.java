@@ -17,6 +17,8 @@ final class BlueprintBuildSubmission {
     private UUID requestId;
     private boolean sent;
     private boolean legacy;
+    private int overdueLegacyReplies;
+    private boolean ambiguousLegacyReply;
     private long changedAt;
     private S2CBlueprintStatusPayload feedback;
     private Runnable onQueued;
@@ -27,6 +29,10 @@ final class BlueprintBuildSubmission {
 
     boolean pending() {
         return requestId != null;
+    }
+
+    boolean waitingForServer() {
+        return sent;
     }
 
     S2CBlueprintStatusPayload feedback() {
@@ -46,9 +52,22 @@ final class BlueprintBuildSubmission {
         return id.equals(requestId) && !sent;
     }
 
+    /** 文件回调仍需匹配 requestId。已发出的包无法撤回，只解除对预览的引用。 */
+    boolean discardPreview(long now) {
+        if (!pending()) return false;
+        if (sent) {
+            onQueued = null;
+            return false;
+        }
+        reset();
+        show(new S2CBlueprintStatusPayload(INFO, PREFIX + "submit_cancelled", ""), now);
+        return true;
+    }
+
     void sent(boolean legacy, long now) {
         sent = true;
         this.legacy = legacy;
+        ambiguousLegacyReply = legacy && overdueLegacyReplies > 0;
         show(new S2CBlueprintStatusPayload(INFO, PREFIX + "waiting_server", ""), now);
     }
 
@@ -60,13 +79,22 @@ final class BlueprintBuildSubmission {
     void receive(UUID id, S2CBlueprintStatusPayload message, long now) {
         if (id != null) {
             if (!sent || !id.equals(requestId)) return;
+        } else if (overdueLegacyReplies > 0 && legacyReply(message.messageKey())) {
+            // 同一连接上的匿名回执没有请求 ID。收齐所有准入结果前，不能解锁当前请求。
+            overdueLegacyReplies--;
+            return;
         } else if (!sent || !legacy || !legacyReply(message.messageKey())) {
             // 后续任务的进度、完成或持久化失败不能解锁正在提交的请求。
             if (pending()) status.set(message.status(), message.messageKey(), message.detail());
             else show(message, now);
             return;
         }
-        if (message.status() != ERROR && message.messageKey().equals(PREFIX + "queued")) {
+        if (id == null && ambiguousLegacyReply) {
+            // 即使已收齐，结果也可能乱序，不能用最后一条回执判定本次成功。
+            fail(PREFIX + "submit_uncertain", "", now);
+            return;
+        }
+        if (onQueued != null && message.status() != ERROR && message.messageKey().equals(PREFIX + "queued")) {
             onQueued.run();
         }
         reset();
@@ -84,16 +112,25 @@ final class BlueprintBuildSubmission {
 
     void tick(long now) {
         if (pending() && now - changedAt >= TIMEOUT_MS) {
+            if (sent && legacy) overdueLegacyReplies++;
             fail(PREFIX + (sent ? "submit_timeout" : "send_failed"), "", now);
         } else if (!pending() && now - changedAt >= FEEDBACK_MS) {
             feedback = null;
         }
     }
 
+    void leaveWorld(boolean disconnected) {
+        if (disconnected) overdueLegacyReplies = 0;
+        else if (sent && legacy) overdueLegacyReplies++;
+        reset();
+    }
+
     void reset() {
         requestId = null;
         onQueued = null;
         sent = false;
+        legacy = false;
+        ambiguousLegacyReply = false;
         feedback = null;
     }
 

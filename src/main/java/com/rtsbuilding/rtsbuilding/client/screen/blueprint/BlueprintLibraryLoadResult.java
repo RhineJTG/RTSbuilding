@@ -3,15 +3,10 @@ package com.rtsbuilding.rtsbuilding.client.screen.blueprint;
 import com.rtsbuilding.rtsbuilding.common.blueprint.model.RtsBlueprint;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 
-/**
- * 后台蓝图库扫描器发给客户端 owner 的轻量结果。
- *
- * <p>这里故意不携带 {@code ItemStack}、翻译组件或 {@code Minecraft} 对象。
- * 后台线程只负责文件读取和使用冻结注册表解析 {@link RtsBlueprint}；
- * {@link BlueprintEntry#from(Path, String, RtsBlueprint, String)} 必须留在
- * 客户端 pump 中执行。</p>
- */
+/** 一次后台请求的结果，只发布文件名索引、标题批次或单个文件，不携带客户端物品和翻译。 */
 record BlueprintLibraryLoadResult(
         long generation,
         Path path,
@@ -20,14 +15,9 @@ record BlueprintLibraryLoadResult(
         RtsBlueprint blueprint,
         BlueprintMaterialAnalysis materialAnalysis,
         String error,
-        boolean complete,
+        List<Path> index,
+        Map<String, String> titles,
         String scanError) {
-
-    BlueprintLibraryLoadResult {
-        fileName = fileName == null ? "" : fileName;
-        error = error == null ? "" : error;
-        scanError = scanError == null ? "" : scanError;
-    }
 
     static BlueprintLibraryLoadResult entry(
             long generation,
@@ -37,7 +27,7 @@ record BlueprintLibraryLoadResult(
             RtsBlueprint blueprint) {
         return new BlueprintLibraryLoadResult(
                 generation, path, fileName, fileRevision, blueprint,
-                BlueprintMaterialAnalysis.analyze(blueprint), "", false, "");
+                BlueprintMaterialAnalysis.analyze(blueprint), "", null, null, "");
     }
 
     static BlueprintLibraryLoadResult error(
@@ -47,11 +37,16 @@ record BlueprintLibraryLoadResult(
             long fileRevision,
             String error) {
         return new BlueprintLibraryLoadResult(
-                generation, path, fileName, fileRevision, null, null, error, false, "");
+                generation, path, fileName, fileRevision, null, null, error, null, null, "");
     }
 
-    static BlueprintLibraryLoadResult complete(long generation, String scanError) {
+    static BlueprintLibraryLoadResult index(long generation, List<Path> paths, String scanError) {
         return new BlueprintLibraryLoadResult(
-                generation, null, "", 0L, null, null, "", true, scanError);
+                generation, null, "", 0L, null, null, "", paths, null, scanError);
+    }
+
+    static BlueprintLibraryLoadResult titles(long generation, Map<String, String> titles) {
+        return new BlueprintLibraryLoadResult(
+                generation, null, "", 0L, null, null, "", null, titles, "");
     }
 }

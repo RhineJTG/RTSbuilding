@@ -224,6 +224,9 @@ public final class BlueprintWindowPanel extends RtsWindowPanel {
                     Component.translatable("screen.rtsbuilding.blueprints.placement_window_hint"),
                     BlueprintWindowStyle.PLACEMENT_WARNING_TEXT.toArgb());
         }
+        this.clearButton.setMessage(Component.translatable(BlueprintPanel.canCancelBuild()
+                ? "screen.rtsbuilding.blueprints.capture_cancel"
+                : "screen.rtsbuilding.blueprints.clear_preview"));
         renderStackedActionButtons(g, mouseX, mouseY, partialTick, x, actionY, w,
                 new FooterButton(this.buildButton, pinned && !BlueprintPanel.isBuildPending(), true),
                 new FooterButton(this.clearButton, true, false));
@@ -849,7 +852,7 @@ public final class BlueprintWindowPanel extends RtsWindowPanel {
         this.buildButton = actionButton("screen.rtsbuilding.blueprints.build_preview", 140,
                 button -> BlueprintUiStateAdapter.dispatch(BlueprintUiAction.simple(
                         BlueprintUiAction.Type.BUILD), this.controller));
-        this.clearButton = actionButton("screen.rtsbuilding.blueprints.capture_cancel", 140,
+        this.clearButton = actionButton("screen.rtsbuilding.blueprints.clear_preview", 140,
                 button -> BlueprintUiStateAdapter.dispatch(BlueprintUiAction.simple(
                         BlueprintUiAction.Type.CLEAR), this.controller));
         this.sizePlusButtons = axisButtons(true, true);

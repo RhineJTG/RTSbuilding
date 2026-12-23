@@ -3,6 +3,7 @@ package com.rtsbuilding.rtsbuilding.common.blueprint.model;
 import com.rtsbuilding.rtsbuilding.common.blueprint.material.BlueprintMaterialResolver;
 import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -36,13 +37,15 @@ public record RtsBlueprint(
             BlueprintFormat format,
             Vec3i size,
             List<RtsBlueprintBlock> blocks) {
-        Map<ResourceLocation, Integer> requirements = new LinkedHashMap<>();
+        // 材料仅由状态决定。按首次出现顺序汇总，重复状态只解析一次，保留多物品成本。
+        Map<BlockState, int[]> counts = new LinkedHashMap<>();
         for (RtsBlueprintBlock block : blocks) {
-            if (block.isMissingBlock()) {
-                continue;
-            }
-            for (ResourceLocation id : materialItemIds(block)) {
-                requirements.merge(id, 1, Integer::sum);
+            if (!block.isMissingBlock()) counts.computeIfAbsent(block.state(), ignored -> new int[1])[0]++;
+        }
+        Map<ResourceLocation, Integer> requirements = new LinkedHashMap<>();
+        for (var entry : counts.entrySet()) {
+            for (ResourceLocation id : BlueprintMaterialResolver.materialItemIds(entry.getKey())) {
+                requirements.merge(id, entry.getValue()[0], Integer::sum);
             }
         }
         return new RtsBlueprint(

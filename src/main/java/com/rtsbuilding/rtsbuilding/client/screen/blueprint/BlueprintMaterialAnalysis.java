@@ -4,14 +4,16 @@ import com.rtsbuilding.rtsbuilding.common.blueprint.model.RtsBlueprint;
 import com.rtsbuilding.rtsbuilding.common.blueprint.model.RtsBlueprintBlock;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.IdentityHashMap;
 
 /**
  * 蓝图材料检查所需的静态分析结果。
@@ -26,18 +28,25 @@ import java.util.IdentityHashMap;
 final class BlueprintMaterialAnalysis {
     private static final BlueprintMaterialAnalysis EMPTY = new BlueprintMaterialAnalysis(
             FluidRequirement.EMPTY,
-            List.of());
+            List.of(), Map.of(), Map.of(), 0L);
 
     private final FluidRequirement fluidRequirement;
     private final List<BlockCost> blockCosts;
+    private final Map<BlockState, Integer> unsupported;
+    private final Map<String, Integer> missing;
+    private final long estimatedBytes;
     private Map<ResourceLocation, Long> lastAvailableItems;
     private boolean lastWaterReady;
     private long lastLavaBuckets;
     private long lastBuildable;
 
-    private BlueprintMaterialAnalysis(FluidRequirement fluidRequirement, List<BlockCost> blockCosts) {
+    private BlueprintMaterialAnalysis(FluidRequirement fluidRequirement, List<BlockCost> blockCosts,
+            Map<BlockState, Integer> unsupported, Map<String, Integer> missing, long estimatedBytes) {
         this.fluidRequirement = fluidRequirement;
         this.blockCosts = List.copyOf(blockCosts);
+        this.unsupported = Map.copyOf(unsupported);
+        this.missing = Map.copyOf(missing);
+        this.estimatedBytes = estimatedBytes;
     }
 
     static BlueprintMaterialAnalysis empty() {
@@ -52,15 +61,25 @@ final class BlueprintMaterialAnalysis {
             return EMPTY;
         }
         if (blueprint.blocks() == null || blueprint.blocks().isEmpty()) {
-            return new BlueprintMaterialAnalysis(FluidRequirement.EMPTY, List.of());
+            return new BlueprintMaterialAnalysis(FluidRequirement.EMPTY, List.of(), Map.of(), Map.of(), 0L);
         }
 
         int waterBlocks = 0;
         int lavaBlocks = 0;
         List<BlockCost> costs = new ArrayList<>(blueprint.blocks().size());
         Map<BlockState, BlockCost> palette = new IdentityHashMap<>();
+        Map<BlockState, Integer> unsupported = new LinkedHashMap<>();
+        Map<String, Integer> missing = new LinkedHashMap<>();
+        // 估算方块记录、坐标、空标签和成本引用的开销，额外计入箱子等非空方块实体。
+        long estimatedBytes = 128L * blueprint.blockCount();
         for (RtsBlueprintBlock block : blueprint.blocks()) {
+            if (block != null && block.hasBlockEntityTag()) {
+                estimatedBytes += block.blockEntityTag().sizeInBytes();
+            }
             if (block == null || block.isMissingBlock() || block.state() == null) {
+                if (block != null && block.isMissingBlock()) {
+                    missing.merge(block.missingBlockId(), 1, Integer::sum);
+                }
                 costs.add(BlockCost.SKIPPED);
                 continue;
             }
@@ -70,13 +89,15 @@ final class BlueprintMaterialAnalysis {
                 waterBlocks++;
             } else if (cost.kind() == CostKind.LAVA) {
                 lavaBlocks++;
+            } else if (block.state().getBlock().asItem() == Items.AIR) {
+                unsupported.merge(block.state(), 1, Integer::sum);
             }
             costs.add(cost);
         }
 
         return new BlueprintMaterialAnalysis(
                 new FluidRequirement(waterBlocks, lavaBlocks),
-                costs);
+                costs, unsupported, missing, estimatedBytes);
     }
 
     private static BlockCost costOf(RtsBlueprintBlock block) {
@@ -84,6 +105,18 @@ final class BlueprintMaterialAnalysis {
         if (block.state().getFluidState().is(FluidTags.LAVA)) return BlockCost.LAVA;
         List<ResourceLocation> ids = RtsBlueprint.materialItemIds(block);
         return ids.isEmpty() ? BlockCost.SKIPPED : BlockCost.items(ids);
+    }
+
+    long estimatedBytes() {
+        return estimatedBytes;
+    }
+
+    Map<BlockState, Integer> unsupported() {
+        return unsupported;
+    }
+
+    Map<String, Integer> missing() {
+        return missing;
     }
 
     FluidRequirement fluidRequirement() {

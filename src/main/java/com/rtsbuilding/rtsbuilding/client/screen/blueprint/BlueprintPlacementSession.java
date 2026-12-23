@@ -50,7 +50,7 @@ final class BlueprintPlacementSession {
 
     void onSelectionChanged(BlueprintEntry entry) {
         previewGeometry.clear();
-        pinnedAnchor = null;
+        clearPinnedAnchor();
         RotationPreset preset = entry == null
                 ? null
                 : BlueprintRotationDefaults.rotationFor(entry.fileName());
@@ -153,7 +153,7 @@ final class BlueprintPlacementSession {
         CompletableFuture.supplyAsync(() -> BlueprintLibraryFileOperations.readForUpload(
                 entry, C2SBlueprintPlacePayload.MAX_FILE_BYTES), Util.ioPool())
                 .whenCompleteAsync((upload, error) -> {
-                    if (!submission.reading(id)) return;
+                    if (!acceptRead(id, entry, Util.getMillis())) return;
                     if (minecraft.level != level || minecraft.getConnection() != connection) {
                         submission.reset();
                         return;
@@ -180,6 +180,16 @@ final class BlueprintPlacementSession {
                     }
                 }, minecraft);
         return true;
+    }
+
+    boolean acceptRead(UUID id, BlueprintEntry entry, long now) {
+        if (!submission.reading(id)) return false;
+        // 客户端主线程停顿后，文件回调可能早于下一次 tick 执行。
+        submission.tick(now);
+        if (!submission.pending()) return false;
+        if (selectedEntry.get() == entry) return true;
+        submission.discardPreview(now);
+        return false;
     }
 
     boolean confirmPinnedPreview() {
@@ -259,16 +269,18 @@ final class BlueprintPlacementSession {
         return nudge(dx, upSteps, dz, controller);
     }
 
-    void clear() {
+    /** 返回本次清除是否同时取消了尚未发出的建造请求。 */
+    boolean clear() {
         previewGeometry.clear();
-        pinnedAnchor = null;
         yRotationSteps = 0;
         xRotationSteps = 0;
         zRotationSteps = 0;
+        return clearPinnedAnchor();
     }
 
-    void clearPinnedAnchor() {
+    boolean clearPinnedAnchor() {
         pinnedAnchor = null;
+        return submission.discardPreview(Util.getMillis());
     }
 
     private boolean requireSelection() {

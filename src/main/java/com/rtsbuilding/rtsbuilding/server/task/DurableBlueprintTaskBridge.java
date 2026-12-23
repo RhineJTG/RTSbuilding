@@ -2,8 +2,6 @@ package com.rtsbuilding.rtsbuilding.server.task;
 
 import com.rtsbuilding.rtsbuilding.common.diagnostics.RtsOperationReason;
 import com.rtsbuilding.rtsbuilding.RtsbuildingMod;
-import com.rtsbuilding.rtsbuilding.common.blueprint.io.BlueprintWriters;
-import com.rtsbuilding.rtsbuilding.common.blueprint.io.VanillaStructureNbtReader;
 import com.rtsbuilding.rtsbuilding.common.blueprint.model.RtsBlueprint;
 import com.rtsbuilding.rtsbuilding.network.blueprint.BlueprintNetworkHandlers;
 import com.rtsbuilding.rtsbuilding.network.blueprint.S2CBlueprintStatusPayload;
@@ -18,6 +16,7 @@ import com.rtsbuilding.rtsbuilding.server.task.persistence.TaskPersistenceRuntim
 import com.rtsbuilding.rtsbuilding.server.task.persistence.TaskSnapshot;
 import com.rtsbuilding.rtsbuilding.server.task.persistence.TaskWaitKey;
 import com.rtsbuilding.rtsbuilding.server.task.persistence.asset.TaskAssetId;
+import com.rtsbuilding.rtsbuilding.server.task.persistence.asset.blueprint.BlueprintStructureCodec;
 import com.rtsbuilding.rtsbuilding.server.workflow.core.RtsWorkflowEngine;
 import com.rtsbuilding.rtsbuilding.server.workflow.model.RtsWorkflowPriority;
 import com.rtsbuilding.rtsbuilding.server.workflow.model.RtsWorkflowType;
@@ -92,7 +91,7 @@ public final class DurableBlueprintTaskBridge {
         if (existingRoot != null) {
             requireSameIdentity(existingRoot, frozen);
             var durableBlob = persistence.loadDurableBlueprint(taskId);
-            if (!durableBlob.structure().equals(frozen.structure())
+            if (!BlueprintStructureCodec.matches(durableBlob, frozen.blueprint(), frozen.structure())
                     || existingRoot.payload().getLong(PAYLOAD_ANCHOR) != frozen.anchor().asLong()
                     || existingRoot.payload().getLong(PAYLOAD_CENTER) != frozen.center().asLong()
                     || existingRoot.payload().getInt(PAYLOAD_Y) != frozen.ySteps()
@@ -366,8 +365,7 @@ public final class DurableBlueprintTaskBridge {
 
     private BlueprintContext materializeFromDurableRoot(ServerPlayer player, TaskSnapshot snapshot) {
         var blob = persistence.loadDurableBlueprint(snapshot.id());
-        RtsBlueprint blueprint = VanillaStructureNbtReader.parse(
-                blob.structure(), blob.name(), blob.sourceName(), player.registryAccess());
+        RtsBlueprint blueprint = BlueprintStructureCodec.decode(blob, player.registryAccess());
         if (blueprint.blockCount() != snapshot.totalUnits()) {
             throw new IllegalStateException("恢复蓝图方块数与 durable root 不一致");
         }
@@ -554,9 +552,9 @@ public final class DurableBlueprintTaskBridge {
         static FrozenSubmission from(TaskId taskId, SubmissionId submissionId,
                 BlueprintContext context, ResourceKey<Level> dimension) {
             RtsBlueprint blueprint = context.getBlueprint();
-            // Writer 新建整棵标签并复制每个方块实体。这个私有记录独占该树，准入队列
-            // 交给后台线程前还会执行 frozenCopy，主线程无需在构造和读取时再各复制一次。
-            CompoundTag structure = BlueprintWriters.toVanillaStructureTag(blueprint);
+            // 网络入口已在后台生成紧凑结构。旧存档迁移和直接调用管道时走同一编码器。
+            CompoundTag structure = context.getData(BlueprintContext.KEY_TASK_STRUCTURE);
+            if (structure == null) structure = BlueprintStructureCodec.encode(blueprint);
             CompoundTag payload = new CompoundTag();
             payload.putInt(PAYLOAD_SCHEMA, 1);
             payload.putUUID(PAYLOAD_ASSET_ID, TaskAssetId.forTask(taskId, "blueprint").value());

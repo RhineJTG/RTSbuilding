@@ -96,7 +96,7 @@ class DurableBlueprintProductionWiringContractTest {
     @Test
     void duplicateSubmissionComparesEveryPlacementChangingField() throws IOException {
         String bridge = read("server/task/DurableBlueprintTaskBridge.java");
-        assertTrue(bridge.contains("durableBlob.structure().equals(frozen.structure())"));
+        assertTrue(bridge.contains("BlueprintStructureCodec.matches(durableBlob, frozen.blueprint(), frozen.structure())"));
         assertTrue(bridge.contains("PAYLOAD_ANCHOR) != frozen.anchor().asLong()"));
         assertTrue(bridge.contains("PAYLOAD_CENTER) != frozen.center().asLong()"));
         assertTrue(bridge.contains("PAYLOAD_Y) != frozen.ySteps()"));

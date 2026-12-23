@@ -200,6 +200,57 @@ class TaskPersistenceCoordinatorTest {
     }
 
     @Test
+    void automaticCheckpointRotatesLargeTasksEvenWhenFirstChangesBeforeAck() {
+        TaskPersistenceCoordinator coordinator = open(new FaultRepository());
+        TaskSnapshot first = withPayload(task(1, TaskLifecycleState.QUEUED), bytePayload(4_096));
+        TaskSnapshot second = withPayload(task(2, TaskLifecycleState.QUEUED), bytePayload(4_096));
+        coordinator.submit(first);
+        coordinator.submit(second);
+
+        var prepared = coordinator.prepareCheckpoint(8, 800L, 5_000L);
+        assertEquals(List.of(second.id()), prepared.deferredTaskIds());
+        assertEquals(1, prepared.preparedCommit().recordCount());
+        assertEquals(TaskPersistenceCoordinator.PreparationOutcome.IN_FLIGHT,
+                coordinator.prepareCheckpoint(8, 800L, 5_000L).outcome());
+        coordinator.replace(first.nextRevision(
+                TaskLifecycleState.RUNNING, null, 30L, 3, 3, 0, first.payload()));
+        assertEquals(Map.of(first.id(), 1L), complete(coordinator, prepared).acknowledgedRevisions());
+        assertTrue(coordinator.isDirty(first.id()));
+
+        assertEquals(Map.of(second.id(), 1L), complete(coordinator,
+                coordinator.prepareCheckpoint(8, 800L, 5_000L)).acknowledgedRevisions());
+        assertEquals(Map.of(first.id(), 2L), complete(coordinator,
+                coordinator.prepareCheckpoint(8, 800L, 5_000L)).acknowledgedRevisions());
+        assertEquals(0, coordinator.dirtyCount());
+    }
+
+    @Test
+    void automaticCheckpointKeepsTerminalTaskAtomicAndHonorsBothLimits() {
+        FaultRepository repository = new FaultRepository();
+        TaskPersistenceCoordinator coordinator = open(repository);
+        TaskSnapshot terminal = withPayload(task(1, TaskLifecycleState.COMPLETED), bytePayload(4_096));
+        coordinator.submit(terminal);
+        coordinator.requestTombstone(terminal.id(), 100L);
+        long snapshotBytes = new TaskCodec().estimateSnapshotBytes(terminal);
+
+        assertEquals(TaskPersistenceCoordinator.PreparationOutcome.BUDGET_BLOCKED,
+                coordinator.prepareCheckpoint(2, 800L).outcome());
+        assertEquals(TaskPersistenceCoordinator.PreparationOutcome.BUDGET_BLOCKED,
+                coordinator.prepareCheckpoint(2, 800L, snapshotBytes).outcome());
+        assertEquals(TaskPersistenceCoordinator.PreparationOutcome.BUDGET_BLOCKED,
+                coordinator.prepareCheckpoint(1, 800L, 5_000L).outcome());
+        assertThrows(IllegalArgumentException.class, () -> coordinator.prepareCheckpoint(
+                2, 800L, TaskPersistenceCoordinator.MAX_DEDICATED_RECORD_BYTES + 1L));
+        assertEquals(0, repository.prepareAttempts);
+
+        var prepared = coordinator.prepareCheckpoint(2, 800L, 5_000L);
+        assertEquals(2, prepared.preparedCommit().recordCount());
+        assertTrue(prepared.estimatedBytes() > snapshotBytes && prepared.estimatedBytes() <= 5_000L);
+        assertEquals(Map.of(terminal.id(), 2L), complete(coordinator, prepared).acknowledgedRevisions());
+        assertTrue(coordinator.query().receipt(terminal.id()).isPresent());
+    }
+
+    @Test
     void receiptAckFreezesRevisionAndBlocksReplayAcrossRestart() {
         FaultRepository repository = new FaultRepository();
         TaskPersistenceCoordinator coordinator = open(repository);

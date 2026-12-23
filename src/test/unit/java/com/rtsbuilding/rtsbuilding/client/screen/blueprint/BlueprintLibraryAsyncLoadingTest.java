@@ -16,6 +16,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,8 +51,6 @@ class BlueprintLibraryAsyncLoadingTest {
         assertEquals(1, repository.size());
         repository.pump(null);
         assertEquals(2, repository.size());
-        submission.results.add(BlueprintLibraryLoadResult.complete(submission.generation, ""));
-        repository.pump(null);
     }
 
     @Test
@@ -158,6 +157,49 @@ class BlueprintLibraryAsyncLoadingTest {
         }
     }
 
+    @Test
+    void changingViewportsAndSelectionKeepOnlyTheLatestRequestAfterTheOneInFlight() throws IOException {
+        try (var ignored = org.mockito.Mockito.mockStatic(BlueprintRotationDefaults.class)) {
+            FakeLoader loader = new FakeLoader();
+            BlueprintLibraryRepository repository = repository(loader, tempDir);
+            List<BlueprintEntry> changes = new ArrayList<>();
+            BlueprintLibrarySession session = new BlueprintLibrarySession(repository, (s, k, d) -> {}, changes::add);
+            session.ensureLoaded();
+            Submission submission = loader.latest();
+            Path a = file("a.nbt"), b = file("b.nbt"), c = file("c.nbt");
+            submission.results.add(BlueprintLibraryLoadResult.index(submission.generation, List.of(a, b, c), ""));
+            session.tick();
+            session.showFiles(List.of("a.nbt", "b.nbt"));
+            session.tick();
+            session.showFiles(List.of("b.nbt"));
+            assertTrue(session.selectByFileName("b.nbt"));
+            assertTrue(session.selectByFileName("c.nbt"));
+            session.showFiles(List.of("c.nbt"));
+            session.tick();
+            assertEquals(List.of(a), submission.requests);
+            assertNull(session.selectedEntry());
+            submission.results.add(BlueprintLibraryLoadResult.entry(submission.generation, a, "a.nbt", 0,
+                    emptyBlueprint("a")));
+            session.tick();
+            assertEquals(List.of(a, c), submission.requests);
+            assertNull(session.selectedEntry());
+            submission.results.add(BlueprintLibraryLoadResult.entry(submission.generation, c, "c.nbt", 0,
+                    emptyBlueprint("c")));
+            session.tick();
+            assertEquals("c.nbt", session.selectedEntry().fileName());
+            assertSame(session.selectedEntry(), changes.getLast());
+            assertTrue(session.selectByFileName("b.nbt"));
+            session.tick();
+            assertNull(changes.getLast());
+            session.clearSelection();
+            submission.results.add(BlueprintLibraryLoadResult.error(submission.generation, b, "b.nbt", 0, "bad"));
+            session.tick();
+            assertNull(session.selectedEntry());
+            assertTrue(session.selectByFileName("b.nbt"));
+            assertEquals("bad", session.selectedEntry().error());
+        }
+    }
+
     private Path file(String name) throws IOException {
         Path path = tempDir.resolve(name);
         Files.write(path, new byte[] {1});
@@ -191,7 +233,7 @@ class BlueprintLibraryAsyncLoadingTest {
                 BlockingQueue<BlueprintLibraryLoadResult> results) {
             Submission submission = new Submission(generation, results);
             submissions.add(submission);
-            return () -> submission.cancelled = true;
+            return submission;
         }
 
         private Submission latest() {
@@ -199,7 +241,13 @@ class BlueprintLibraryAsyncLoadingTest {
         }
     }
 
-    private static final class Submission {
+    private static final class Submission implements BlueprintLibraryRepository.LoadHandle {
+        private final List<Path> requests = new ArrayList<>();
+
+        @Override public void load(Path path) { requests.add(path); }
+        @Override public void loadTitles(List<Path> paths) { }
+        @Override public void cancel() { cancelled = true; }
+
         private final long generation;
         private final BlockingQueue<BlueprintLibraryLoadResult> results;
         private boolean cancelled;

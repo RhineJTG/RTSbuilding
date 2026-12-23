@@ -362,6 +362,57 @@ class TaskPersistenceRuntimeTest {
     }
 
     @Test
+    void ticksGiveOversizedSnapshotAnExclusiveWriteWhileSmallTasksKeepArriving() throws Exception {
+        RecordingRepository repository = new RecordingRepository();
+        TaskPersistenceCoordinator coordinator = open(repository);
+        TaskSnapshot large = oversizedTask();
+        coordinator.submit(large);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        TaskPersistenceRuntime runtime = new TaskPersistenceRuntime(() -> executor);
+        runtime.start(coordinator);
+        try {
+            TaskSnapshot first = task(UUID.randomUUID(), 1);
+            coordinator.submit(first);
+            runtime.tick();
+            executor.submit(() -> {}).get(2, TimeUnit.SECONDS);
+            TaskSnapshot second = task(UUID.randomUUID(), 2);
+            coordinator.submit(second);
+            runtime.tick();
+            assertFalse(coordinator.isDirty(first.id()));
+            assertTrue(coordinator.isDirty(large.id()));
+
+            executor.submit(() -> {}).get(2, TimeUnit.SECONDS);
+            coordinator.submit(task(UUID.randomUUID(), 3));
+            runtime.tick();
+            assertTrue(coordinator.hasAcknowledged(large.id(), large.revision()));
+            assertTrue(coordinator.isDirty(second.id()), "独占批次不应夹带小任务");
+        } finally {
+            runtime.stop();
+        }
+        assertEquals(0, coordinator.dirtyCount());
+        assertEquals(3, repository.writeAttempts);
+    }
+
+    @Test
+    void stopRetriesOversizedSnapshotsOneAtATimeWithoutPriorTick() {
+        RecordingRepository repository = new RecordingRepository();
+        repository.remainingWriteFailures = 1;
+        TaskPersistenceCoordinator coordinator = open(repository);
+        TaskSnapshot first = oversizedTask();
+        TaskSnapshot second = oversizedTask();
+        coordinator.submit(first);
+        coordinator.submit(second);
+        TaskPersistenceRuntime runtime = new TaskPersistenceRuntime(Executors::newSingleThreadExecutor);
+        runtime.start(coordinator);
+        runtime.stop();
+
+        assertEquals(3, repository.writeAttempts);
+        assertTrue(coordinator.hasAcknowledged(first.id(), first.revision()));
+        assertTrue(coordinator.hasAcknowledged(second.id(), second.revision()));
+        assertEquals(0, coordinator.dirtyCount());
+    }
+
+    @Test
     void failedAckKeepsDirtyAndFlushRetriesExactRevision() {
         RecordingRepository repository = new RecordingRepository();
         repository.remainingWriteFailures = 1;
@@ -444,6 +495,14 @@ class TaskPersistenceRuntimeTest {
     private static TaskSnapshot task(UUID owner, int workflow) {
         return TaskStoreTest.snapshot(TaskId.create(), SubmissionId.create(), owner, workflow,
                 TaskLifecycleState.QUEUED, null, 1L, "minecraft:overworld");
+    }
+
+    private static TaskSnapshot oversizedTask() {
+        CompoundTag payload = new CompoundTag();
+        payload.putByteArray("blob", new byte[(int) TaskPersistenceRuntime.DEFAULT_CHECKPOINT_BYTES + 1]);
+        return new TaskSnapshot(TaskId.create(), SubmissionId.create(), UUID.randomUUID(),
+                "minecraft:overworld", TaskType.PLACEMENT, TaskLifecycleState.QUEUED, -1, null,
+                1L, 1L, 1L, 1, 0, 0, 0, payload);
     }
 
     private static TaskSnapshot blueprintTask(TaskId taskId, UUID owner, int workflow) {

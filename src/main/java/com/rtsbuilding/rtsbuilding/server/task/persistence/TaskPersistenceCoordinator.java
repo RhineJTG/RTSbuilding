@@ -36,7 +36,7 @@ public final class TaskPersistenceCoordinator {
     private final TaskQuery query;
     private final TaskRepository repository;
     private final TaskCodec codec;
-    private final Map<TaskId, PendingSnapshot> dirtySnapshots = new LinkedHashMap<>();
+    private final LinkedHashMap<TaskId, PendingSnapshot> dirtySnapshots = new LinkedHashMap<>();
     private final Map<TaskId, TaskTombstone> pendingTombstones = new LinkedHashMap<>();
     private final Map<TaskId, Long> durableRevisions = new LinkedHashMap<>();
     private final Set<String> completedMigrations = new LinkedHashSet<>();
@@ -47,6 +47,7 @@ public final class TaskPersistenceCoordinator {
     private TaskAssetManifest assets = TaskAssetManifest.empty();
     private PendingCommit inFlight;
     private int rotationCursor;
+    private boolean dedicatedTurn;
 
     private TaskPersistenceCoordinator(TaskStore store, TaskRepository repository, TaskCodec codec) {
         this.store = store;
@@ -348,7 +349,16 @@ public final class TaskPersistenceCoordinator {
 
     /** 公平轮转选取普通 checkpoint；所有本轮未选 dirty 都进入 deferredTaskIds。 */
     public synchronized PreparationResult prepareCheckpoint(int maxRecords, long maxEstimatedBytes) {
+        return prepareCheckpoint(maxRecords, maxEstimatedBytes, 0L);
+    }
+
+    /** 显式启用独占预算时，普通批次与单个超大快照交替；任一侧为空时另一侧可连续写。 */
+    synchronized PreparationResult prepareCheckpoint(
+            int maxRecords, long maxEstimatedBytes, long maxDedicatedBytes) {
         requireBudget(maxRecords, maxEstimatedBytes);
+        if (maxDedicatedBytes < 0L || maxDedicatedBytes > MAX_DEDICATED_RECORD_BYTES) {
+            throw new IllegalArgumentException("专用预算无效");
+        }
         if (inFlight != null) return PreparationResult.inFlight(allDirtyTaskIds());
         List<Candidate> candidates = candidates();
         if (candidates.isEmpty()) return PreparationResult.idle();
@@ -361,8 +371,16 @@ public final class TaskPersistenceCoordinator {
         LinkedHashSet<TaskId> deferred = new LinkedHashSet<>();
         long bytes = 0L;
         int records = 0;
+        int dedicatedIndex = candidates.size();
         for (int offset = 0; offset < candidates.size(); offset++) {
-            Candidate candidate = candidates.get((start + offset) % candidates.size());
+            int index = (start + offset) % candidates.size();
+            Candidate candidate = candidates.get(index);
+            if (candidate.estimatedBytes() > maxEstimatedBytes
+                    && candidate.estimatedBytes() <= maxDedicatedBytes
+                    && candidate.recordCount() <= maxRecords && candidate.snapshot() != null) {
+                // 大任务按入队顺序轮转，避免普通游标随小任务增删而跳过老任务。
+                dedicatedIndex = Math.min(dedicatedIndex, index);
+            }
             if (records + candidate.recordCount() > maxRecords
                     || bytes + candidate.estimatedBytes() > maxEstimatedBytes) {
                 deferred.add(candidate.taskId());
@@ -375,6 +393,14 @@ public final class TaskPersistenceCoordinator {
             records += candidate.recordCount();
             bytes += candidate.estimatedBytes();
         }
+        if (dedicatedIndex < candidates.size() && (dedicatedTurn || selectedIds.isEmpty())) {
+            TaskId id = candidates.get(dedicatedIndex).taskId();
+            dedicatedTurn = false;
+            // 即使写失败或 ACK 前收到新版，下一次也让其他大任务先写。
+            dirtySnapshots.putLast(id, dirtySnapshots.get(id));
+            return prepareDedicated(id, maxDedicatedBytes);
+        }
+        dedicatedTurn = dedicatedIndex < candidates.size();
         rotationCursor = (start + 1) % candidates.size();
         if (selectedIds.isEmpty()) return PreparationResult.budgetBlocked(List.copyOf(deferred));
         return prepare(new TaskRepository.Commit(

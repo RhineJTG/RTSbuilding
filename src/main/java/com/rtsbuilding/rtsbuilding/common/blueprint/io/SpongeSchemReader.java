@@ -60,12 +60,26 @@ final class SpongeSchemReader {
         HolderLookup<Block> blockLookup = registryAccess.lookupOrThrow(Registries.BLOCK);
         Map<Integer, PaletteEntry> palette = readPalette(paletteTag, blockLookup);
 
-        // 解码变长整型数组并生成方块列表
-        List<Integer> stateIds = decodeVarInts(packed, width * height * length);
+        // 边解码边取调色板，避免为整个体积额外分配装箱索引列表。
+        long area = (long) width * length;
+        if (area > Integer.MAX_VALUE / height) {
+            throw new BlueprintParseException("Schematic 区域过大: " + fileName);
+        }
         List<RtsBlueprintBlock> out = new ArrayList<>();
-        int expected = width * height * length;
-        for (int index = 0; index < expected && index < stateIds.size(); index++) {
-            PaletteEntry paletteEntry = palette.get(stateIds.get(index));
+        int expected = (int) (area * height);
+        int cursor = 0;
+        for (int index = 0; index < expected; index++) {
+            int id = 0;
+            for (int shift = 0; ; shift += 7) {
+                if (cursor >= packed.length || shift > 28) {
+                    throw new BlueprintParseException("Schematic 方块数据不完整或变长编码错误");
+                }
+                int value = packed[cursor++] & 0xFF;
+                if (shift == 28 && value > 7) throw new BlueprintParseException("Schematic 调色板索引越界");
+                id |= (value & 0x7F) << shift;
+                if (value < 128) break;
+            }
+            PaletteEntry paletteEntry = palette.get(id);
             if (paletteEntry == null) {
                 continue;
             }
@@ -75,13 +89,15 @@ final class SpongeSchemReader {
             int z = (index / width) % length;
             int y = index / (width * length);
             if (!paletteEntry.missingBlockId().isBlank()) {
+                BlueprintReaders.requireRoomForBlock(out.size());
                 out.add(RtsBlueprintBlock.missing(new BlockPos(x, y, z), paletteEntry.missingBlockId(), new CompoundTag()));
                 continue;
             }
             if (state == null || state.isAir() || state.is(Blocks.STRUCTURE_VOID)) {
                 continue;
             }
-            out.add(new RtsBlueprintBlock(new BlockPos(x, y, z), state, new CompoundTag()));
+            BlueprintReaders.requireRoomForBlock(out.size());
+            out.add(new RtsBlueprintBlock(new BlockPos(x, y, z), state, null));
         }
 
         return RtsBlueprint.create(cleanName(fileName), fileName, BlueprintFormat.SPONGE_SCHEM, new Vec3i(width, height, length), out);
@@ -145,35 +161,6 @@ final class SpongeSchemReader {
             return blockId;
         }
         return "";
-    }
-
-    /**
-     * 解码变长整数（VarInt）数组。
-     * <p>
-     * Sponge Schematic 使用类似 Protocol Buffers 的 VarInt 编码来存储方块状态索引。
-     * 每个 VarInt 由若干个 7-bit 分组组成，最高位表示是否还有后续字节。
-     */
-    private static List<Integer> decodeVarInts(byte[] data, int maxEntries) throws BlueprintParseException {
-        List<Integer> out = new ArrayList<>(Math.min(Math.max(0, maxEntries), 8192));
-        int value = 0;
-        int shift = 0;
-        for (byte b : data) {
-            value |= (b & 0x7F) << shift;
-            if ((b & 0x80) == 0) {
-                out.add(value);
-                if (out.size() >= maxEntries) {
-                    break;
-                }
-                value = 0;
-                shift = 0;
-            } else {
-                shift += 7;
-                if (shift > 35) {
-                    throw new BlueprintParseException("Schematic 方块数据变长编码格式错误");
-                }
-            }
-        }
-        return out;
     }
 
     /** 从文件名中提取干净的名称 */

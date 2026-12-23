@@ -28,19 +28,8 @@ import static com.rtsbuilding.rtsbuilding.client.screen.blueprint.BlueprintPanel
  */
 final class BlueprintMaterialInspector {
     private static final int WATER_BUCKET_THRESHOLD = 2;
-    private static final BlueprintMaterialAnalysisCache MATERIAL_ANALYSIS_CACHE =
-            new BlueprintMaterialAnalysisCache();
 
     private BlueprintMaterialInspector() {
-    }
-
-    static void clearCache() {
-        MATERIAL_ANALYSIS_CACHE.clear();
-    }
-
-    static void rememberAnalysis(com.rtsbuilding.rtsbuilding.common.blueprint.model.RtsBlueprint blueprint,
-            BlueprintMaterialAnalysis analysis) {
-        MATERIAL_ANALYSIS_CACHE.put(blueprint, analysis);
     }
 
     static String materialSummary(BlueprintEntry entry, ClientRtsController controller, BuildStats stats) {
@@ -227,7 +216,7 @@ final class BlueprintMaterialInspector {
     }
 
     private static long buildableBlockCount(BlueprintEntry entry, ClientRtsController controller) {
-        if (entry == null || entry.blueprint() == null) {
+        if (entry == null || entry.materialAnalysis() == null) {
             return 0L;
         }
         Map<ResourceLocation, Long> availableItems = new java.util.LinkedHashMap<>();
@@ -350,7 +339,8 @@ final class BlueprintMaterialInspector {
     }
 
     private static BlueprintMaterialAnalysis analysisFor(BlueprintEntry entry) {
-        return entry == null ? BlueprintMaterialAnalysis.empty() : MATERIAL_ANALYSIS_CACHE.get(entry.blueprint());
+        return entry == null || entry.materialAnalysis() == null
+                ? BlueprintMaterialAnalysis.empty() : entry.materialAnalysis();
     }
 
     private static long displayAvailable(long available, long required) {

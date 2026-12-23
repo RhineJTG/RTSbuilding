@@ -8,6 +8,7 @@ import com.rtsbuilding.rtsbuilding.server.pipeline.core.TypedKey;
 import com.rtsbuilding.rtsbuilding.server.pipeline.validation.SessionValidatePipe;
 import com.rtsbuilding.rtsbuilding.server.storage.session.RtsStorageSession;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
@@ -58,6 +59,10 @@ public class BlueprintContext extends PipelineContext {
     /** 新 durable 蓝图在线绑定的稳定 TaskId；只存在于 data，不进入客户端参数。 */
     public static final TypedKey<UUID> KEY_DURABLE_TASK_ID =
             new TypedKey<>("durableBlueprintTaskId", UUID.class);
+
+    /** 服务器后台读取器生成的独立任务结构，客户端不能提供该字段。 */
+    public static final TypedKey<CompoundTag> KEY_TASK_STRUCTURE =
+            new TypedKey<>("blueprintTaskStructure", CompoundTag.class);
 
     // ──────────────────────────────────────────────────────────────
     //  共享数据键（进度追踪）

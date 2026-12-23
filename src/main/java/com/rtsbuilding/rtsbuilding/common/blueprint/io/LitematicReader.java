@@ -77,7 +77,8 @@ final class LitematicReader {
         BlockPos offset = new BlockPos(-minX, -minY, -minZ);
         for (PendingBlock block : pending) {
             BlockPos relative = block.pos().offset(offset);
-            CompoundTag blockEntityTag = block.blockEntityTag() == null ? new CompoundTag() : block.blockEntityTag().copy();
+            // readBlockEntities 已复制独占的标签。普通方块无需为每个空标签分配两棵树。
+            CompoundTag blockEntityTag = block.blockEntityTag();
             PaletteEntry paletteEntry = block.paletteEntry();
             if (!paletteEntry.missingBlockId().isBlank()) {
                 out.add(RtsBlueprintBlock.missing(relative, paletteEntry.missingBlockId(), blockEntityTag));
@@ -106,13 +107,17 @@ final class LitematicReader {
             return;
         }
 
+        if (width == Integer.MIN_VALUE || height == Integer.MIN_VALUE || length == Integer.MIN_VALUE) {
+            throw new BlueprintParseException("Litematic 区域尺寸无效: " + fileName);
+        }
         int absWidth = Math.abs(width);
         int absHeight = Math.abs(height);
         int absLength = Math.abs(length);
-        long volume = (long) absWidth * absHeight * absLength;
-        if (volume > Integer.MAX_VALUE) {
+        long area = (long) absWidth * absLength;
+        if (area > Integer.MAX_VALUE / absHeight) {
             throw new BlueprintParseException("Litematic 区域过大，无法读取: " + fileName);
         }
+        int expected = (int) (area * absHeight);
 
         // 读取调色板和方块实体
         List<PaletteEntry> palette = readPalette(region.getList("BlockStatePalette", Tag.TAG_COMPOUND), blockLookup);
@@ -125,13 +130,21 @@ final class LitematicReader {
                 ? region.getLongArray("BlockStates")
                 : new long[0];
         int bits = bitsPerEntry(palette.size());
-        if (palette.size() > 1 && blockStates.length == 0) {
-            throw new BlueprintParseException("Litematic 区域缺少 BlockStates: " + fileName);
+        if (palette.size() > 1 && (long) blockStates.length * Long.SIZE < (long) expected * bits) {
+            throw new BlueprintParseException("Litematic 区域 BlockStates 不完整: " + fileName);
+        }
+        if (palette.size() == 1) {
+            PaletteEntry only = palette.getFirst();
+            if (only.missingBlockId().isBlank()
+                    && (only.state().isAir() || only.state().is(Blocks.STRUCTURE_VOID))) return;
+            BlueprintReaders.requireRoomForBlock((long) out.size() + expected - 1);
         }
 
         // 解码位压缩数据并生成方块列表
-        int expected = (int) volume;
         for (int index = 0; index < expected; index++) {
+            if ((index & 4095) == 0 && Thread.currentThread().isInterrupted()) {
+                throw new BlueprintParseException("已停止读取蓝图");
+            }
             int paletteIndex = palette.size() == 1 ? 0 : readPacked(blockStates, index, bits);
             if (paletteIndex < 0 || paletteIndex >= palette.size()) {
                 continue;
@@ -154,7 +167,8 @@ final class LitematicReader {
                     position.getX() + local.getX(),
                     position.getY() + local.getY(),
                     position.getZ() + local.getZ());
-            out.add(new PendingBlock(absolute, paletteEntry, blockEntities.getOrDefault(local, new CompoundTag())));
+            BlueprintReaders.requireRoomForBlock(out.size());
+            out.add(new PendingBlock(absolute, paletteEntry, blockEntities.get(local)));
         }
     }
 
